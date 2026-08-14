@@ -13,19 +13,19 @@ export const LogoIcon: React.FC<LogoProps> = ({ size = 32, className = '' }) => 
       viewBox="0 0 100 100"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      className={`shrink-0 transition-transform duration-300 hover:scale-105 ${className}`}
+      className={`shrink-0 transition-transform duration-300 hover:scale-105 select-none ${className}`}
     >
       <defs>
         {/* Glow Filters */}
-        <filter id="cb-glow" x="-25%" y="-25%" width="150%" height="150%">
-          <feGaussianBlur stdDeviation="3" result="blur" />
+        <filter id="cb-glow" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="2.5" result="blur" />
           <feMerge>
             <feMergeNode in="blur" />
             <feMergeNode in="SourceGraphic" />
           </feMerge>
         </filter>
-        <filter id="cb-intense-glow" x="-40%" y="-40%" width="180%" height="180%">
-          <feGaussianBlur stdDeviation="4.5" result="blur" />
+        <filter id="cb-deep-glow" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="6" result="blur" />
           <feMerge>
             <feMergeNode in="blur" />
             <feMergeNode in="SourceGraphic" />
@@ -33,83 +33,84 @@ export const LogoIcon: React.FC<LogoProps> = ({ size = 32, className = '' }) => 
         </filter>
 
         {/* Main Neon Gradients */}
-        <linearGradient id="cb-grad-cloud" x1="10" y1="15" x2="90" y2="85" gradientUnits="userSpaceOnUse">
+        <linearGradient id="cb-grad-cloud" x1="12" y1="18" x2="88" y2="84" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#10b981" />
-          <stop offset="45%" stopColor="#06b6d4" />
+          <stop offset="45%" stopColor="#00f2fe" />
           <stop offset="100%" stopColor="#3b82f6" />
+        </linearGradient>
+
+        <linearGradient id="cb-grad-bg" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#0d172e" />
+          <stop offset="100%" stopColor="#050a14" />
         </linearGradient>
 
         <linearGradient id="cb-grad-glow" x1="20" y1="20" x2="80" y2="80" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#34d399" stopOpacity="0.4" />
-          <stop offset="60%" stopColor="#00f2fe" stopOpacity="0.25" />
-          <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.05" />
+          <stop offset="60%" stopColor="#00f2fe" stopOpacity="0.3" />
+          <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.08" />
         </linearGradient>
 
         <linearGradient id="cb-grad-visor" x1="30" y1="40" x2="70" y2="70" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#0a0f1d" />
-          <stop offset="100%" stopColor="#061226" />
-        </linearGradient>
-
-        <linearGradient id="cb-grad-eyes" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#00f2fe" />
-          <stop offset="100%" stopColor="#34d399" />
+          <stop offset="0%" stopColor="#061124" />
+          <stop offset="100%" stopColor="#020712" />
         </linearGradient>
       </defs>
 
-      {/* Cloud Ambient Backdrop Glow */}
-      <path
-        d="M26 68 C16 68 10 57 14 47 C17 38 25 35 33 34 C36 22 49 17 62 21 C71 24 77 32 79 40 C88 41 93 49 91 58 C89 67 82 68 74 68 Z"
-        fill="url(#cb-grad-glow)"
-        filter="url(#cb-intense-glow)"
+      {/* Cyber Squircle Badge Backplate with Neon Gradient Rim */}
+      <rect
+        x="3"
+        y="3"
+        width="94"
+        height="94"
+        rx="24"
+        fill="url(#cb-grad-bg)"
+        stroke="url(#cb-grad-cloud)"
+        strokeWidth="2.5"
       />
 
+      {/* Ambient Internal Glow */}
+      <circle cx="50" cy="52" r="28" fill="url(#cb-grad-glow)" filter="url(#cb-deep-glow)" />
+
       {/* Top Antenna / Signal Transmitter */}
-      <path d="M50 22 L50 14" stroke="url(#cb-grad-cloud)" strokeWidth="3" strokeLinecap="round" />
-      <circle cx="50" cy="11" r="3.5" fill="#00f2fe" filter="url(#cb-glow)" />
-      <path d="M42 9 A 10 10 0 0 1 58 9" stroke="#34d399" strokeWidth="1.8" strokeLinecap="round" opacity="0.85" />
+      <path d="M50 26 L50 14" stroke="url(#cb-grad-cloud)" strokeWidth="3.5" strokeLinecap="round" />
+      <circle cx="50" cy="13" r="4.5" fill="#00f2fe" filter="url(#cb-glow)" />
+      <circle cx="50" cy="13" r="2" fill="#ffffff" />
+      <path d="M39 10 A 13 13 0 0 1 61 10" stroke="#34d399" strokeWidth="2.2" strokeLinecap="round" opacity="0.85" />
 
       {/* Main Cloud Outer Contour */}
       <path
-        d="M26 68 C16 68 10 57 14 47 C17 38 25 35 33 34 C36 22 49 17 62 21 C71 24 77 32 79 40 C88 41 93 49 91 58 C89 67 82 68 74 68 Z"
-        fill="#0b1120"
-        stroke="url(#cb-grad-cloud)"
-        strokeWidth="3.2"
-        strokeLinejoin="round"
+        d="M26 68 C16 68 11 58 15 48 C18 39 26 36 34 35 C38 23 50 18 63 22 C72 25 78 33 80 41 C89 42 93 50 91 59 C89 67 82 68 74 68 Z"
+        fill="url(#cb-grad-cloud)"
         filter="url(#cb-glow)"
       />
 
-      {/* Bot Ear Modules / Side Bolts */}
-      <rect x="22" y="47" width="5" height="12" rx="2.5" fill="#00f2fe" opacity="0.9" filter="url(#cb-glow)" />
-      <rect x="73" y="47" width="5" height="12" rx="2.5" fill="#00f2fe" opacity="0.9" filter="url(#cb-glow)" />
-
-      {/* Bot Screen Visor */}
+      {/* Bot Screen Visor (Cutout Dark Cyber Glass) */}
       <rect
-        x="29"
+        x="27"
         y="42"
-        width="42"
+        width="46"
         height="22"
         rx="7"
         fill="url(#cb-grad-visor)"
-        stroke="url(#cb-grad-cloud)"
+        stroke="#00f2fe"
         strokeWidth="1.8"
       />
 
-      {/* Bot Eyes (Expressive Glowing Cyan/Emerald LED Capsules) */}
-      <rect x="36" y="48" width="8" height="9" rx="3" fill="url(#cb-grad-eyes)" filter="url(#cb-glow)" />
-      <rect x="56" y="48" width="8" height="9" rx="3" fill="url(#cb-grad-eyes)" filter="url(#cb-glow)" />
+      {/* Glowing Cyan/Emerald LED Eyes */}
+      <rect x="34.5" y="47.5" width="9" height="10" rx="3" fill="#00f2fe" filter="url(#cb-glow)" />
+      <rect x="36.5" y="49" width="4.5" height="5" rx="1.5" fill="#ffffff" />
 
-      {/* Eye Specular Highlights */}
-      <circle cx="38" cy="50.5" r="1.2" fill="#ffffff" />
-      <circle cx="58" cy="50.5" r="1.2" fill="#ffffff" />
+      <rect x="56.5" y="47.5" width="9" height="10" rx="3" fill="#00f2fe" filter="url(#cb-glow)" />
+      <rect x="58.5" y="49" width="4.5" height="5" rx="1.5" fill="#ffffff" />
 
-      {/* Smile / Voice Wave Indicator */}
-      <path d="M46 58 Q50 61 54 58" stroke="#34d399" strokeWidth="1.8" strokeLinecap="round" opacity="0.9" />
+      {/* Friendly Voice Pulse */}
+      <path d="M46 60 Q50 63 54 60" stroke="#34d399" strokeWidth="2" strokeLinecap="round" />
 
       {/* Cloud Server / Hosting Connection Pulse Line at the bottom */}
-      <path d="M38 76 Q50 82 62 76" stroke="url(#cb-grad-cloud)" strokeWidth="2.4" strokeLinecap="round" opacity="0.9" />
-      <circle cx="50" cy="85" r="2.5" fill="#00f2fe" filter="url(#cb-glow)" />
-      <circle cx="39" cy="83" r="1.5" fill="#34d399" opacity="0.8" />
-      <circle cx="61" cy="83" r="1.5" fill="#34d399" opacity="0.8" />
+      <path d="M37 77 Q50 83 63 77" stroke="url(#cb-grad-cloud)" strokeWidth="2.5" strokeLinecap="round" opacity="0.9" />
+      <circle cx="50" cy="86" r="3" fill="#00f2fe" filter="url(#cb-glow)" />
+      <circle cx="37" cy="84" r="2" fill="#10b981" opacity="0.9" />
+      <circle cx="63" cy="84" r="2" fill="#3b82f6" opacity="0.9" />
     </svg>
   );
 };
