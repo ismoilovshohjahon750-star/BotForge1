@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { BookOpen, Terminal, Rocket, Server, Shield, Code, ChevronRight, Menu } from 'lucide-react';
+import { BookOpen, Terminal, Rocket, Server, Shield, Code, ChevronRight, Menu, Send, ExternalLink } from 'lucide-react';
 import { Button } from '../components/ui/button';
 
 export const Docs: React.FC = () => {
@@ -14,6 +14,7 @@ export const Docs: React.FC = () => {
     { id: 'supported', title: 'Qo\'llab-quvvatlanadigan tillar', icon: <Code className="w-4 h-4" /> },
     { id: 'limits', title: 'Tariflar va Limitlar', icon: <Server className="w-4 h-4" /> },
     { id: 'security', title: 'Xavfsizlik', icon: <Shield className="w-4 h-4" /> },
+    { id: 'support', title: 'Yordam va Administrator', icon: <Send className="w-4 h-4 text-sky-400" /> },
   ];
 
   return (
@@ -254,6 +255,58 @@ export const Docs: React.FC = () => {
                   <p className="text-muted-foreground">
                     Har bir bot o'zining shaxsiy ajratilgan konteynerida ishlaydi. Bu degani boshqa foydalanuvchilar sizning fayllaringizga kira olmaydi, shuningdek biror botdagi nosozlik boshqalariga ta'sir qilmaydi.
                   </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeSection === 'support' && (
+            <div className="space-y-6">
+              <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-foreground">Texnik Yordam va Bog'lanish</h1>
+              <p className="text-lg text-muted-foreground leading-relaxed">
+                Platforma bo'yicha savollaringiz, bot sozlamalari, maxsus tariflar yoki texnik muammolar bo'lsa, to'g'ridan-to'g'ri bosh administrator bilan bog'lanishingiz mumkin.
+              </p>
+
+              <div className="grid sm:grid-cols-2 gap-4 mt-6">
+                <div className="p-6 rounded-2xl border border-sky-500/30 bg-sky-950/20 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center gap-2 text-sky-400 font-semibold text-sm mb-2">
+                      <Send className="w-5 h-5" />
+                      <span>Telegram Administrator</span>
+                    </div>
+                    <p className="text-2xl font-mono font-bold text-white mb-2">@shoh_deweloper</p>
+                    <p className="text-xs text-zinc-300">
+                      Barcha texnik masalalar, to'lovlar va botlarni ko'chirish bo'yicha eng tezkor aloqa vositasi.
+                    </p>
+                  </div>
+                  <a
+                    href="https://t.me/shoh_deweloper"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-6 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-semibold text-xs transition-colors shadow-lg shadow-sky-950/50"
+                  >
+                    <span>Telegramda yozish</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+
+                <div className="p-6 rounded-2xl border border-border bg-card/40 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center gap-2 text-emerald-400 font-semibold text-sm mb-2">
+                      <Shield className="w-5 h-5" />
+                      <span>Telefon / Muloqot</span>
+                    </div>
+                    <p className="text-xl font-mono font-bold text-white mb-2">+998 (77) 499-71-55</p>
+                    <p className="text-xs text-zinc-400">
+                      Email: ismoilovshohjahon750@gmail.com
+                    </p>
+                  </div>
+                  <a
+                    href="tel:+998774997155"
+                    className="mt-6 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold text-xs transition-colors border border-white/10"
+                  >
+                    <span>Qo'ng'iroq qilish</span>
+                  </a>
                 </div>
               </div>
             </div>

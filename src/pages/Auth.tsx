@@ -242,7 +242,7 @@ export const Auth: React.FC = () => {
                     {/* Fake Email Header */}
                     <div className="flex justify-between items-center pb-3 border-b border-white/5 text-[10px] text-slate-400 font-mono">
                       <div>
-                        <strong>Yuboruvchi:</strong> security-noreply@botforge.io
+                        <strong>Yuboruvchi:</strong> security-noreply@cloudbot.io
                       </div>
                       <div className="flex items-center gap-1">
                         <Clock className="w-2.5 h-2.5" /> 1 soniya avval

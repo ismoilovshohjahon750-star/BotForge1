@@ -200,7 +200,7 @@ export const BotCodeViewer: React.FC<BotCodeViewerProps> = ({ files, secrets = [
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${botName.toLowerCase().replace(/\s+/g, '-') || 'botforge'}-code.zip`;
+      a.download = `${botName.toLowerCase().replace(/\s+/g, '-') || 'cloudbot'}-code.zip`;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
@@ -589,7 +589,7 @@ export const BotCodeViewer: React.FC<BotCodeViewerProps> = ({ files, secrets = [
 
                 <div className="space-y-1">
                   <p className="text-xs font-bold text-white tracking-wide">Bulut resurslari barpo qilinmoqda...</p>
-                  <p className="text-[10px] text-slate-500 font-mono">Server ID: botforge-cloud-run-container</p>
+                  <p className="text-[10px] text-slate-500 font-mono">Server ID: cloudbot-vps-container</p>
                 </div>
 
                 {/* Simulated build log */}

@@ -33,7 +33,8 @@ import {
   Layers,
   Key,
   Pin,
-  PinOff
+  PinOff,
+  MessageSquare
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { BotCodeViewer } from '../components/BotCodeViewer';
@@ -73,39 +74,131 @@ export const BotlyAi: React.FC = () => {
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [chatHistoryList, setChatHistoryList] = useState<ChatHistory[]>([]);
+  const [currentChatId, setCurrentChatId] = useState<string | null>(null);
 
+  // Load local cache immediately, then sync with Firestore
   useEffect(() => {
     if (!user) return;
+    
+    // 1. Initial hydrate from local storage
+    try {
+      const cached = localStorage.getItem(`botly_chats_${user.uid}`);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setChatHistoryList(parsed);
+        }
+      }
+    } catch (e) {}
+
+    // 2. Real-time Firestore sync
     const q = query(
       collection(db, 'chat_history'),
       where('userId', '==', user.uid),
       orderBy('timestamp', 'desc')
     );
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      setChatHistoryList(snapshot.docs.map(doc => ({
+      const items = snapshot.docs.map(doc => ({
         id: doc.id,
         ...doc.data()
-      } as ChatHistory)));
+      } as ChatHistory));
+      setChatHistoryList(items);
+      try {
+        localStorage.setItem(`botly_chats_${user.uid}`, JSON.stringify(items));
+      } catch (e) {}
     }, (error) => {
       console.error("Chat tarixi obunasida xatolik:", error);
     });
     return () => unsubscribe();
   }, [user]);
 
-  const saveToHistory = async (text: string, persona: 'Agent' | 'Code Expert') => {
+  const persistChatSession = async (
+    allMessages: Message[], 
+    persona: 'Agent' | 'Code Expert', 
+    promptText: string, 
+    existingChatId?: string | null
+  ) => {
     if (!user) return;
-    await safeAddDoc(collection(db, 'chat_history'), {
-      userId: user.uid,
-      persona,
-      text,
-      timestamp: serverTimestamp(),
-      pinned: false
-    });
+    try {
+      const cleanMessages = allMessages.map(m => ({
+        role: m.role,
+        content: m.content || '',
+        files: m.files ? m.files.map(f => ({ filename: f.filename, content: f.content })) : [],
+        secrets: m.secrets ? m.secrets.map(s => ({ key: s.key, description: s.description, placeholder: s.placeholder || '' })) : []
+      }));
+
+      if (existingChatId) {
+        await safeUpdateDoc(doc(db, 'chat_history', existingChatId), {
+          userId: user.uid,
+          persona,
+          text: promptText,
+          messages: cleanMessages,
+          timestamp: serverTimestamp()
+        });
+
+        // Update local list
+        setChatHistoryList(prev => {
+          const updated = prev.map(item => item.id === existingChatId ? {
+            ...item,
+            persona,
+            text: promptText,
+            messages: cleanMessages as any
+          } : item);
+          try {
+            localStorage.setItem(`botly_chats_${user.uid}`, JSON.stringify(updated));
+          } catch (e) {}
+          return updated;
+        });
+      } else {
+        const newDoc = await safeAddDoc(collection(db, 'chat_history'), {
+          userId: user.uid,
+          persona,
+          text: promptText,
+          messages: cleanMessages,
+          timestamp: serverTimestamp(),
+          pinned: false
+        });
+        const assignedId = newDoc?.id || `local_${Date.now()}`;
+        setCurrentChatId(assignedId);
+
+        const newEntry: ChatHistory = {
+          id: assignedId,
+          userId: user.uid,
+          persona,
+          text: promptText,
+          messages: cleanMessages as any,
+          timestamp: new Date(),
+          pinned: false
+        };
+
+        setChatHistoryList(prev => {
+          const updated = [newEntry, ...prev.filter(p => p.id !== assignedId)];
+          try {
+            localStorage.setItem(`botly_chats_${user.uid}`, JSON.stringify(updated));
+          } catch (e) {}
+          return updated;
+        });
+      }
+    } catch (err) {
+      console.error("Chat tarixini saqlashda xatolik:", err);
+    }
   };
 
   const deleteChat = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
     await safeDeleteDoc(doc(db, 'chat_history', id));
+    if (currentChatId === id) {
+      setCurrentChatId(null);
+    }
+    setChatHistoryList(prev => {
+      const updated = prev.filter(c => c.id !== id);
+      if (user) {
+        try {
+          localStorage.setItem(`botly_chats_${user.uid}`, JSON.stringify(updated));
+        } catch (e) {}
+      }
+      return updated;
+    });
     toast.success("Chat tarixi o'chirildi");
   };
 
@@ -121,7 +214,37 @@ export const BotlyAi: React.FC = () => {
     await safeUpdateDoc(doc(db, 'chat_history', chat.id), {
       pinned: !chat.pinned
     });
+    setChatHistoryList(prev => {
+      const updated = prev.map(c => c.id === chat.id ? { ...c, pinned: !c.pinned } : c);
+      if (user) {
+        try {
+          localStorage.setItem(`botly_chats_${user.uid}`, JSON.stringify(updated));
+        } catch (e) {}
+      }
+      return updated;
+    });
     toast.success(chat.pinned ? "Pin olib tashlandi" : "Pin qilindi");
+  };
+
+  // Strictly loads the exact stored past conversation - NEVER regenerates or modifies past answers
+  const loadChatSession = (item: ChatHistory) => {
+    setActivePersona(item.persona);
+    setCurrentChatId(item.id);
+    setInputVal('');
+    setShowHistory(false);
+    
+    if (item.messages && Array.isArray(item.messages) && item.messages.length > 0) {
+      setMessages(item.messages as Message[]);
+    } else {
+      setMessages([
+        { role: 'user', content: item.text },
+        { 
+          role: 'model', 
+          content: `Ushbu suhbat o'sha paytda yozilgan: "${item.text}".` 
+        }
+      ]);
+    }
+    toast.success(`Muloqot to'liq ochildi (${item.persona})`);
   };
 
   // References
@@ -158,7 +281,6 @@ export const BotlyAi: React.FC = () => {
     // Add user message
     const updatedMessages: Message[] = [...messages, { role: 'user', content: finalPrompt }];
     setMessages(updatedMessages);
-    saveToHistory(finalPrompt, activePersona);
     setLoading(true);
 
     try {
@@ -196,26 +318,32 @@ export const BotlyAi: React.FC = () => {
 
       const data = await response.json();
       
+      let aiMessage: Message;
       if (targetMode === 'code') {
-        setMessages(prev => [...prev, { 
+        aiMessage = { 
           role: 'model', 
           content: data.explanation || "Botly AI loyihangiz uchun kodlarni muvaffaqiyatli generatsiya qildi.",
           files: data.files || [],
           secrets: data.secrets || []
-        }]);
+        };
       } else {
-        setMessages(prev => [...prev, { 
+        aiMessage = { 
           role: 'model', 
-          content: data.explanation || "Botly AI platformasi hozircha javob qaytara olmadi." 
-        }]);
+          content: data.explanation || "Botly AI platformasi javob qaytardi." 
+        };
       }
+
+      const finalConvo = [...updatedMessages, aiMessage];
+      setMessages(finalConvo);
+      await persistChatSession(finalConvo, activePersona, finalPrompt, currentChatId);
     } catch (error: any) {
       console.error("Chat error:", error);
       
       // Smart recovery
       const errorMsg = error.message || "Xatolik yuz berdi.";
+      let fallbackMessage: Message;
       if (activePersona === 'Code Expert') {
-        setMessages(prev => [...prev, { 
+        fallbackMessage = { 
           role: 'model', 
           content: `⚠️ Xatolik yuz berdi: ${errorMsg}\n\nAgar quota muammosi bo'lsa, xavotir olmang! Quyida offline andozani yuklab olishingiz mumkin.`,
           files: [
@@ -235,13 +363,17 @@ export const BotlyAi: React.FC = () => {
           secrets: [
             { key: "BOT_TOKEN", description: "Telegram Botfatherni ulash kaliti" }
           ]
-        }]);
+        };
       } else {
-        setMessages(prev => [...prev, { 
+        fallbackMessage = { 
           role: 'model', 
           content: `👋 Salom! CloudBot AI platformasida biror muammo yuz berdi: ${errorMsg}\n\nYordam kerak bo'lsa, sozlamalarni tekshiring yoki savolingizni boshqatdan yozing.` 
-        }]);
+        };
       }
+
+      const finalConvo = [...updatedMessages, fallbackMessage];
+      setMessages(finalConvo);
+      await persistChatSession(finalConvo, activePersona, finalPrompt, currentChatId);
     } finally {
       setLoading(false);
     }
@@ -271,7 +403,8 @@ export const BotlyAi: React.FC = () => {
   const handleRestart = () => {
     setMessages([]);
     setInputVal('');
-    toast.success("Muloqot yangilandi!");
+    setCurrentChatId(null);
+    toast.success("Yangi muloqot boshlandi!");
   };
 
   return (
@@ -284,85 +417,80 @@ export const BotlyAi: React.FC = () => {
       </div>
 
       {/* Top Bar / Header */}
-      <header className="relative z-40 flex items-center justify-center px-6 py-3 border-b border-white/5 bg-black/40 backdrop-blur-md">
-        {/* Header Title & Selector aligned Center */}
-        <div className="flex flex-col items-center gap-1.5 pt-1 select-none">
-          {/* Main drop controller and 3-dots menu side by side */}
-          <div className="flex items-center gap-2">
-            <div className="relative">
-              <button 
-                type="button"
-                onClick={() => setShowPersonaDropdown(!showPersonaDropdown)}
-                className="flex items-center gap-1.5 px-6 py-2 rounded-xl text-sm font-semibold bg-[#1d1d26] hover:bg-[#252533] border border-white/10 text-white transition-all cursor-pointer shadow-lg outline-none select-none"
-              >
-                <span>{activePersona}</span>
-                <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${showPersonaDropdown ? 'rotate-180' : ''}`} />
-              </button>
-              
-              <AnimatePresence>
-                {showPersonaDropdown && (
-                  <motion.div 
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 10 }}
-                    className="absolute left-1/2 -translate-x-1/2 mt-2 w-44 bg-[#111115] border border-white/10 rounded-xl overflow-hidden py-1 shadow-2xl z-50 text-xs"
-                  >
-                    <div className="px-3 py-2 text-slate-500 font-medium text-center border-b border-white/5 select-none">Rejimlarni Tanlang</div>
-                    {(['Agent', 'Code Expert'] as const).map((persona) => (
-                      <button
-                        key={persona}
-                        type="button"
-                        onClick={() => {
-                          setActivePersona(persona);
-                          setShowPersonaDropdown(false);
-                          toast.info(`Faol persona: ${persona}`);
-                        }}
-                        className="w-full text-left px-4 py-3 hover:bg-white/5 flex items-center justify-between transition-colors text-slate-200 hover:text-white cursor-pointer select-none font-medium"
-                      >
-                        <span>{persona}</span>
-                        {activePersona === persona && <Check className="w-3.5 h-3.5 text-indigo-400" />}
-                      </button>
-                    ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
+      <header className="relative z-40 flex items-center justify-between px-6 py-3 border-b border-white/5 bg-black/40 backdrop-blur-md">
+        {/* Left Side: New Chat button */}
+        <div className="flex items-center gap-2">
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={handleRestart}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-slate-300 hover:text-white text-xs font-medium transition-all shadow-sm cursor-pointer"
+              title="Yangi suhbat boshlash"
+            >
+              <Plus className="w-3.5 h-3.5 text-indigo-400" />
+              <span className="hidden sm:inline">Yangi suhbat</span>
+            </button>
+          )}
+        </div>
 
-            {/* 3-dots button */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShowMoreMenu(!showMoreMenu)}
-                className="flex items-center justify-center p-2.5 rounded-xl bg-[#1d1d26] hover:bg-[#252533] border border-white/10 text-white transition-all cursor-pointer shadow-lg outline-none"
-                title="Batafsil sozlamalar"
-              >
-                <MoreVertical className="w-4 h-4 text-slate-400" />
-              </button>
-
-              <AnimatePresence>
-                {showMoreMenu && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 10 }}
-                    className="absolute left-1/2 -translate-x-1/2 mt-2 w-44 bg-[#111115] border border-white/10 rounded-xl overflow-hidden py-1 shadow-2xl z-50 text-xs"
-                  >
+        {/* Center: Persona Selector */}
+        <div className="flex items-center gap-2 select-none">
+          <div className="relative">
+            <button 
+              type="button"
+              onClick={() => setShowPersonaDropdown(!showPersonaDropdown)}
+              className="flex items-center gap-1.5 px-6 py-2 rounded-xl text-sm font-semibold bg-[#1d1d26] hover:bg-[#252533] border border-white/10 text-white transition-all cursor-pointer shadow-lg outline-none select-none"
+            >
+              <span>{activePersona}</span>
+              <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${showPersonaDropdown ? 'rotate-180' : ''}`} />
+            </button>
+            
+            <AnimatePresence>
+              {showPersonaDropdown && (
+                <motion.div 
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 10 }}
+                  className="absolute left-1/2 -translate-x-1/2 mt-2 w-44 bg-[#111115] border border-white/10 rounded-xl overflow-hidden py-1 shadow-2xl z-50 text-xs"
+                >
+                  <div className="px-3 py-2 text-slate-500 font-medium text-center border-b border-white/5 select-none">Rejimlarni Tanlang</div>
+                  {(['Agent', 'Code Expert'] as const).map((persona) => (
                     <button
+                      key={persona}
                       type="button"
                       onClick={() => {
-                        setShowMoreMenu(false);
-                        setShowHistory(true);
+                        setActivePersona(persona);
+                        setShowPersonaDropdown(false);
+                        toast.info(`Faol persona: ${persona}`);
                       }}
-                      className="w-full text-left px-4 py-3 hover:bg-white/5 flex items-center gap-2.5 transition-colors text-slate-200 hover:text-white cursor-pointer select-none font-medium"
+                      className="w-full text-left px-4 py-3 hover:bg-white/5 flex items-center justify-between transition-colors text-slate-200 hover:text-white cursor-pointer select-none font-medium"
                     >
-                      <History className="w-4 h-4 text-indigo-400" />
-                      <span>Chat tarixi</span>
+                      <span>{persona}</span>
+                      {activePersona === persona && <Check className="w-3.5 h-3.5 text-indigo-400" />}
                     </button>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
+                  ))}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
+        </div>
+
+        {/* Right Side: Chat History Button */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowHistory(true)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1d1d26] hover:bg-[#252533] border border-white/10 text-white transition-all cursor-pointer shadow-lg outline-none text-xs font-medium"
+            title="Chat tarixi"
+          >
+            <History className="w-4 h-4 text-indigo-400" />
+            <span className="hidden sm:inline">Tarix</span>
+            {chatHistoryList.length > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full bg-indigo-500/20 text-indigo-300 text-[10px]">
+                {chatHistoryList.length}
+              </span>
+            )}
+          </button>
         </div>
       </header>
 
@@ -605,6 +733,20 @@ export const BotlyAi: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-2">
+                  {/* New Chat Button */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleRestart();
+                      setShowHistory(false);
+                    }}
+                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/30 text-indigo-300 hover:text-white text-xs font-medium transition-colors cursor-pointer"
+                    title="Yangi suhbat boshlash"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Yangi chat</span>
+                  </button>
+
                   {/* Clear Button */}
                   {chatHistoryList.length > 0 && (
                     <button
@@ -637,7 +779,7 @@ export const BotlyAi: React.FC = () => {
                   <div className="h-full flex flex-col items-center justify-center text-center opacity-40 py-10">
                     <History className="w-10 h-10 text-slate-400 mb-3" />
                     <p className="text-sm">Hozircha muloqot tarixi mavjud emas</p>
-                    <p className="text-[11px] mt-1">Savol yozganingizda u shu erda saqlanadi.</p>
+                    <p className="text-[11px] mt-1">Savol yozganingizda u shu yerda to'liq saqlanadi.</p>
                   </div>
                 ) : (
                   (() => {
@@ -647,53 +789,92 @@ export const BotlyAi: React.FC = () => {
                       if (pinB - pinA !== 0) return pinB - pinA;
                       return (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0);
                     });
-                    return sorted.map((item) => (
-                      <div
-                        key={item.id}
-                        onClick={() => {
-                          setActivePersona(item.persona);
-                          setInputVal(item.text);
-                          setShowHistory(false);
-                          toast.info(`Yuklandi: "${item.text.substring(0, 20)}..." (${item.persona})`);
-                        }}
-                        className={`group flex flex-col gap-2 p-4 rounded-xl border border-white/5 bg-white/[0.01] hover:bg-white/[0.04] hover:border-white/10 transition-all text-left cursor-pointer ${item.pinned ? 'border-indigo-500/30' : ''}`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            {item.persona === 'Code Expert' ? (
-                              <Code className="w-3.5 h-3.5 text-emerald-400" />
-                            ) : (
-                              <Bot className="w-3.5 h-3.5 text-indigo-400" />
-                            )}
-                            <span className={`text-[10px] font-semibold uppercase tracking-wider ${
-                              item.persona === 'Code Expert' ? 'text-emerald-400/80' : 'text-indigo-400/80'
-                            }`}>
-                              {item.persona}
-                            </span>
+                    return sorted.map((item) => {
+                      const isCurrent = currentChatId === item.id;
+                      const msgCount = item.messages?.length || 1;
+                      const hasFiles = item.messages?.some(m => m.files && m.files.length > 0);
+
+                      return (
+                        <div
+                          key={item.id}
+                          onClick={() => loadChatSession(item)}
+                          className={`group flex flex-col gap-2.5 p-4 rounded-xl border transition-all text-left cursor-pointer ${
+                            isCurrent 
+                              ? 'bg-indigo-950/30 border-indigo-500/50 shadow-lg shadow-indigo-950/50' 
+                              : item.pinned
+                                ? 'border-indigo-500/30 bg-white/[0.02] hover:bg-white/[0.05]'
+                                : 'border-white/5 bg-white/[0.01] hover:bg-white/[0.04] hover:border-white/10'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              {item.persona === 'Code Expert' ? (
+                                <Code className="w-3.5 h-3.5 text-emerald-400" />
+                              ) : (
+                                <Bot className="w-3.5 h-3.5 text-indigo-400" />
+                              )}
+                              <span className={`text-[10px] font-semibold uppercase tracking-wider ${
+                                item.persona === 'Code Expert' ? 'text-emerald-400/80' : 'text-indigo-400/80'
+                              }`}>
+                                {item.persona}
+                              </span>
+
+                              {isCurrent && (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-medium">
+                                  Faol
+                                </span>
+                              )}
+                            </div>
+
+                            <div className='flex items-center gap-1'>
+                              <button 
+                                onClick={(e) => togglePin(e, item)} 
+                                className={`p-1 rounded hover:bg-white/10 ${item.pinned ? 'text-indigo-400' : 'text-slate-600'}`}
+                                title={item.pinned ? "Pinni olish" : "Pin qilish"}
+                              >
+                                {item.pinned ? <PinOff className='w-3 h-3' /> : <Pin className='w-3 h-3' />}
+                              </button>
+                              <button 
+                                onClick={(e) => deleteChat(e, item.id)} 
+                                className='p-1 rounded hover:bg-white/10 text-slate-600 hover:text-rose-400'
+                                title="O'chirish"
+                              >
+                                <Trash2 className='w-3 h-3' />
+                              </button>
+                              <span className="text-[10px] text-slate-600 font-mono group-hover:text-slate-500 pl-1">
+                                {item.timestamp?.toDate ? item.timestamp.toDate().toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' }) : ''}
+                              </span>
+                            </div>
                           </div>
-                          <div className='flex items-center gap-1'>
-                            <button onClick={(e) => togglePin(e, item)} className={`p-1 rounded hover:bg-white/10 ${item.pinned ? 'text-indigo-400' : 'text-slate-600'}`}>
-                              {item.pinned ? <PinOff className='w-3 h-3' /> : <Pin className='w-3 h-3' />}
-                            </button>
-                            <button onClick={(e) => deleteChat(e, item.id)} className='p-1 rounded hover:bg-white/10 text-slate-600 hover:text-rose-400'>
-                              <Trash2 className='w-3 h-3' />
-                            </button>
-                            <span className="text-[10px] text-slate-600 font-mono group-hover:text-slate-500 pl-1">{item.timestamp?.toDate ? item.timestamp.toDate().toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' }) : item.timestamp}</span>
+
+                          <p className="text-xs text-slate-200 line-clamp-2 leading-relaxed group-hover:text-white transition-colors">
+                            {item.text}
+                          </p>
+
+                          <div className="flex items-center gap-3 pt-1 text-[11px] text-slate-400">
+                            <span className="flex items-center gap-1">
+                              <MessageSquare className="w-3 h-3 text-indigo-400" />
+                              <span>{msgCount} ta xabar</span>
+                            </span>
+
+                            {hasFiles && (
+                              <span className="flex items-center gap-1 text-emerald-400">
+                                <Code className="w-3 h-3" />
+                                <span>Kod andozasi</span>
+                              </span>
+                            )}
                           </div>
                         </div>
-                        <p className="text-xs text-slate-300 line-clamp-2 leading-relaxed group-hover:text-white transition-colors">
-                          {item.text}
-                        </p>
-                      </div>
-                  ))
-                })()
+                      );
+                    });
+                  })()
                 )}
               </div>
 
               {/* Footer */}
               <div className="p-4 border-t border-white/5 bg-black/20 text-center">
                 <p className="text-[10px] text-slate-500">
-                  Tarixdagi biron bir savolni bosish orqali uni qayta tahrirlashingiz hamda yuborishingiz mumkin.
+                  Tarixdagi har qanday suhbatni tanlasangiz, sizning savollaringiz va AI javoblari to'liq ekranga chiqariladi.
                 </p>
               </div>
             </motion.div>

@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../co
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
 import { Badge } from '../components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table';
-import { Plus, Play, Square, RefreshCcw, FileUp, Terminal, Activity, FileText, Trash2, Search, Copy, Check, Radio, Clock, Shield, Cpu, Filter, X, ArrowLeft, Key, Eye, EyeOff, Settings, Sliders, Database, Github } from 'lucide-react';
+import { Plus, Play, Square, RefreshCcw, FileUp, Terminal, Activity, FileText, Trash2, Search, Copy, Check, Radio, Clock, Shield, Cpu, Filter, X, ArrowLeft, Key, Eye, EyeOff, Settings, Sliders, Database, Github, Send, ExternalLink } from 'lucide-react';
 import { collection, query, where, onSnapshot, addDoc, doc, serverTimestamp } from 'firebase/firestore';
 import { GithubAuthProvider, signInWithPopup, linkWithPopup } from 'firebase/auth';
 import { safeSetDoc, safeUpdateDoc, safeDeleteDoc } from '../lib/safeFirestore';
@@ -27,20 +27,109 @@ export const Dashboard: React.FC = () => {
   const [customGithubName, setCustomGithubName] = useState('');
   const [autoStartGithub, setAutoStartGithub] = useState(true);
   const [file, setFile] = useState<File | null>(null);
-  const [githubToken, setGithubToken] = useState('');
+  const [githubToken, setGithubToken] = useState(() => localStorage.getItem('cloudbot_github_token') || '');
+  const [userRepos, setUserRepos] = useState<any[]>([]);
+  const [loadingRepos, setLoadingRepos] = useState(false);
+  const [repoSearch, setRepoSearch] = useState('');
+
+  const fetchUserRepos = async (tokenToUse?: string) => {
+    const activeToken = tokenToUse || githubToken;
+    if (!activeToken) return;
+    setLoadingRepos(true);
+    try {
+      const userAuthToken = await user?.getIdToken();
+      const res = await fetch(`/api/github/repos?token=${encodeURIComponent(activeToken)}`, {
+        headers: { 'Authorization': `Bearer ${userAuthToken}` }
+      });
+      const data = await res.json();
+      if (res.ok && data.repos) {
+        setUserRepos(data.repos);
+      } else {
+        toast.error(data.error || "Repozitoriyalarni yuklab bo'lmadi");
+      }
+    } catch (e: any) {
+      toast.error("GitHub API xatoligi: " + e.message);
+    } finally {
+      setLoadingRepos(false);
+    }
+  };
+
+  useEffect(() => {
+    if (githubToken) {
+      localStorage.setItem('cloudbot_github_token', githubToken);
+    }
+  }, [githubToken]);
 
   const handleConnectGithub = async () => {
     try {
-      const res = await signInWithPopup(auth, githubProvider);
-      const credential = GithubAuthProvider.credentialFromResult(res);
-      if (credential && credential.accessToken) {
-        setGithubToken(credential.accessToken);
-        toast.success("GitHub hisobingiz muvaffaqiyatli ulandi! Private repozitoriyalardan ham import qilishingiz mumkin.");
+      let token = '';
+
+      if (auth.currentUser) {
+        try {
+          const res = await linkWithPopup(auth.currentUser, githubProvider);
+          const cred = GithubAuthProvider.credentialFromResult(res);
+          if (cred?.accessToken) {
+            token = cred.accessToken;
+          }
+        } catch (linkErr: any) {
+          console.log("linkWithPopup info:", linkErr);
+          const credFromErr = GithubAuthProvider.credentialFromError(linkErr);
+          if (credFromErr?.accessToken) {
+            token = credFromErr.accessToken;
+          } else {
+            // Fallback to signInWithPopup
+            try {
+              const signRes = await signInWithPopup(auth, githubProvider);
+              const cred = GithubAuthProvider.credentialFromResult(signRes);
+              if (cred?.accessToken) {
+                token = cred.accessToken;
+              }
+            } catch (signErr: any) {
+              const credFromSignErr = GithubAuthProvider.credentialFromError(signErr);
+              if (credFromSignErr?.accessToken) {
+                token = credFromSignErr.accessToken;
+              } else {
+                if (signErr.code === 'auth/popup-closed-by-user' || linkErr.code === 'auth/popup-closed-by-user') {
+                  toast.info("GitHub ulanish oynasi yopildi.");
+                  return;
+                }
+                throw signErr;
+              }
+            }
+          }
+        }
       } else {
-        toast.success("GitHub orqali muvaffaqiyatli ulandi!");
+        try {
+          const res = await signInWithPopup(auth, githubProvider);
+          const cred = GithubAuthProvider.credentialFromResult(res);
+          if (cred?.accessToken) {
+            token = cred.accessToken;
+          }
+        } catch (signErr: any) {
+          const credFromSignErr = GithubAuthProvider.credentialFromError(signErr);
+          if (credFromSignErr?.accessToken) {
+            token = credFromSignErr.accessToken;
+          } else {
+            if (signErr.code === 'auth/popup-closed-by-user') {
+              toast.info("GitHub ulanish oynasi yopildi.");
+              return;
+            }
+            throw signErr;
+          }
+        }
+      }
+
+      if (token) {
+        setGithubToken(token);
+        localStorage.setItem('cloudbot_github_token', token);
+        toast.success("GitHub hisobingiz ulandi! Repozitoriyalaringiz yuklanmoqda...");
+        fetchUserRepos(token);
+      } else {
+        toast.info("GitHub muvaffaqiyatli ulandi. Repozitoriyalar uchun token olinganligini tekshiring.");
       }
     } catch (err: any) {
-      toast.error("GitHub bilan ulanishda xatolik: " + (err.message || err));
+      console.error("GitHub connect error:", err);
+      toast.error("GitHub ulanishida xatolik: " + (err.message || err));
     }
   };
 
@@ -620,17 +709,28 @@ export const Dashboard: React.FC = () => {
               </TabsContent>
               <TabsContent value="github" className="pt-4 space-y-4">
                 <form onSubmit={handleGithubImport} className="space-y-4">
-                  {/* GitHub Auth / Private repo access */}
+                  {/* GitHub Auth / Private repo access header */}
                   <div className="p-3.5 rounded-xl bg-zinc-900/80 border border-zinc-800 space-y-3">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <Github className="w-4.5 h-4.5 text-indigo-400" />
-                        <span className="text-xs font-semibold text-zinc-200">Private Repozitoriyalar uchun kirish</span>
+                        <span className="text-xs font-semibold text-zinc-200">GitHub Hisobni Ulash & Private Repozitoriyalar</span>
                       </div>
                       {githubToken ? (
-                        <span className="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full font-mono font-medium">
-                          ✓ Ulangan
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full font-mono font-medium">
+                            ✓ Ulangan
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => fetchUserRepos()}
+                            disabled={loadingRepos}
+                            className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors"
+                            title="Repozitoriyalarni yangilash"
+                          >
+                            <RefreshCcw className={`w-3.5 h-3.5 ${loadingRepos ? 'animate-spin text-primary' : ''}`} />
+                          </button>
+                        </div>
                       ) : (
                         <Button
                           type="button"
@@ -644,17 +744,82 @@ export const Dashboard: React.FC = () => {
                         </Button>
                       )}
                     </div>
+
                     <div className="space-y-1.5">
-                      <label className="text-[11px] text-muted-foreground">GitHub Personal Access Token (PAT) — ixtiyoriy, private repolar uchun:</label>
+                      <label className="text-[11px] text-muted-foreground">GitHub Access Token (PAT):</label>
                       <Input
                         type="password"
-                        placeholder="ghp_... yoki github_pat_..."
+                        placeholder="ghp_... yoki github_pat_... (avtomatik olinadi)"
                         value={githubToken}
-                        onChange={e => setGithubToken(e.target.value)}
+                        onChange={e => {
+                          setGithubToken(e.target.value);
+                          if (e.target.value.length > 10) {
+                            fetchUserRepos(e.target.value);
+                          }
+                        }}
                         className="h-8 text-xs font-mono bg-zinc-950/50"
                       />
                     </div>
                   </div>
+
+                  {/* Connected User Repositories Selector */}
+                  {userRepos.length > 0 && (
+                    <div className="p-3.5 rounded-xl border border-indigo-500/20 bg-indigo-950/10 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-semibold text-indigo-300 flex items-center gap-1.5">
+                          <span>Sizning Repozitoriyalaringiz ({userRepos.length} ta)</span>
+                          <span className="text-[10px] text-zinc-400 font-normal">(Private & Public)</span>
+                        </label>
+                      </div>
+
+                      <Input
+                        placeholder="Repozitoriya qidirish..."
+                        value={repoSearch}
+                        onChange={e => setRepoSearch(e.target.value)}
+                        className="h-8 text-xs bg-zinc-950/60"
+                      />
+
+                      <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">
+                        {userRepos
+                          .filter(r => r.name.toLowerCase().includes(repoSearch.toLowerCase()) || r.fullName.toLowerCase().includes(repoSearch.toLowerCase()))
+                          .map((repo: any) => {
+                            const isSelected = repoUrl === repo.url || repoUrl === repo.cloneUrl;
+                            return (
+                              <button
+                                key={repo.id}
+                                type="button"
+                                onClick={() => {
+                                  setRepoUrl(repo.url);
+                                  setCustomGithubName(repo.name);
+                                  toast.info(`"${repo.name}" tanlandi`);
+                                }}
+                                className={`w-full text-left p-2 rounded-lg border transition-all text-xs flex items-center justify-between ${
+                                  isSelected 
+                                    ? 'bg-indigo-600/20 border-indigo-500 text-white font-medium' 
+                                    : 'bg-zinc-900/60 border-zinc-800 hover:border-zinc-700 text-zinc-300'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2 truncate">
+                                  {repo.private ? (
+                                    <span className="px-1.5 py-0.5 text-[9px] font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/30 rounded shrink-0">
+                                      🔒 Private
+                                    </span>
+                                  ) : (
+                                    <span className="px-1.5 py-0.5 text-[9px] font-semibold bg-sky-500/10 text-sky-400 border border-sky-500/30 rounded shrink-0">
+                                      🌐 Public
+                                    </span>
+                                  )}
+                                  <span className="truncate font-mono">{repo.fullName}</span>
+                                </div>
+                                <span className="text-[10px] text-zinc-400 shrink-0 ml-2 font-mono">
+                                  {repo.language}
+                                </span>
+                              </button>
+                            );
+                          })}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="space-y-2">
                     <label className="text-sm font-medium">GitHub Repository URL</label>

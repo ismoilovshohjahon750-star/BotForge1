@@ -63,10 +63,10 @@ export const Footer: React.FC = () => {
           </div>
 
           <p className="text-xs text-zinc-400 font-mono">
-            © 2026 BOTFORGE. Barcha huquqlar himoyalangan.
+            © 2026 CLOUDBOT. Barcha huquqlar himoyalangan.
           </p>
 
-          <div className="flex items-center gap-6 text-xs text-zinc-300 font-medium">
+          <div className="flex items-center gap-4 text-xs text-zinc-300 font-medium">
             <button
               onClick={() => setActiveModal('shartlar')}
               className="hover:text-cyan-400 transition-colors cursor-pointer"
@@ -161,57 +161,87 @@ export const Footer: React.FC = () => {
             {activeModal === 'kontakt' && (
               <div className="space-y-5">
                 {/* Contact Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {/* Email Card */}
-                  <div className="p-3.5 rounded-xl bg-zinc-950/80 border border-zinc-800/80 hover:border-cyan-500/40 transition-all flex flex-col justify-between">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {/* Telegram Admin Card */}
+                  <div className="p-3 rounded-xl bg-zinc-950/80 border border-sky-500/30 hover:border-sky-500/60 transition-all flex flex-col justify-between">
                     <div>
-                      <div className="flex items-center gap-2 text-cyan-400 text-xs font-semibold mb-1">
-                        <Mail className="w-4 h-4" />
-                        <span>Email manzil</span>
+                      <div className="flex items-center gap-1.5 text-sky-400 text-xs font-semibold mb-1">
+                        <Send className="w-3.5 h-3.5" />
+                        <span>Telegram Admin</span>
                       </div>
-                      <p className="text-xs text-zinc-200 font-mono break-all font-medium">
-                        ismoilovshohjahon750@gmail.com
+                      <p className="text-xs text-white font-mono font-bold">
+                        @shoh_deweloper
                       </p>
                     </div>
-                    <div className="flex items-center gap-2 mt-3 pt-2 border-t border-zinc-800/50">
+                    <div className="flex items-center gap-1.5 mt-2.5 pt-2 border-t border-zinc-800/50">
                       <button
-                        onClick={() => copyToClipboard('ismoilovshohjahon750@gmail.com', 'Email')}
-                        className="text-[11px] px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 flex items-center gap-1 transition-colors"
+                        onClick={() => copyToClipboard('@shoh_deweloper', 'Telegram')}
+                        className="text-[10px] px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 flex items-center gap-1 transition-colors"
                       >
-                        {copiedField === 'Email' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                        <span>{copiedField === 'Email' ? "Nusxalandi" : "Nusxalash"}</span>
+                        {copiedField === 'Telegram' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                        <span>{copiedField === 'Telegram' ? "Nusxalandi" : "Nusxalash"}</span>
                       </button>
                       <a
-                        href="mailto:ismoilovshohjahon750@gmail.com"
-                        className="text-[11px] px-2.5 py-1 rounded bg-cyan-950/50 hover:bg-cyan-900/60 text-cyan-300 border border-cyan-800/50 transition-colors"
+                        href="https://t.me/shoh_deweloper"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[10px] px-2.5 py-1 rounded bg-sky-500 hover:bg-sky-600 text-white font-semibold transition-colors"
                       >
                         Yozish
                       </a>
                     </div>
                   </div>
 
-                  {/* Phone / Telegram Card */}
-                  <div className="p-3.5 rounded-xl bg-zinc-950/80 border border-zinc-800/80 hover:border-emerald-500/40 transition-all flex flex-col justify-between">
+                  {/* Email Card */}
+                  <div className="p-3 rounded-xl bg-zinc-950/80 border border-zinc-800/80 hover:border-cyan-500/40 transition-all flex flex-col justify-between">
                     <div>
-                      <div className="flex items-center gap-2 text-emerald-400 text-xs font-semibold mb-1">
-                        <Phone className="w-4 h-4" />
-                        <span>Telefon / Telegram</span>
+                      <div className="flex items-center gap-1.5 text-cyan-400 text-xs font-semibold mb-1">
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>Email manzil</span>
+                      </div>
+                      <p className="text-[11px] text-zinc-200 font-mono break-all font-medium">
+                        ismoilovshohjahon750@gmail.com
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 mt-2.5 pt-2 border-t border-zinc-800/50">
+                      <button
+                        onClick={() => copyToClipboard('ismoilovshohjahon750@gmail.com', 'Email')}
+                        className="text-[10px] px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 flex items-center gap-1 transition-colors"
+                      >
+                        {copiedField === 'Email' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                        <span>{copiedField === 'Email' ? "Nusxalandi" : "Nusxalash"}</span>
+                      </button>
+                      <a
+                        href="mailto:ismoilovshohjahon750@gmail.com"
+                        className="text-[10px] px-2.5 py-1 rounded bg-cyan-950/50 hover:bg-cyan-900/60 text-cyan-300 border border-cyan-800/50 transition-colors"
+                      >
+                        Yozish
+                      </a>
+                    </div>
+                  </div>
+
+                  {/* Phone Card */}
+                  <div className="p-3 rounded-xl bg-zinc-950/80 border border-zinc-800/80 hover:border-emerald-500/40 transition-all flex flex-col justify-between">
+                    <div>
+                      <div className="flex items-center gap-1.5 text-emerald-400 text-xs font-semibold mb-1">
+                        <Phone className="w-3.5 h-3.5" />
+                        <span>Telefon</span>
                       </div>
                       <p className="text-xs text-zinc-200 font-mono font-medium">
                         +998(77)-499-71-55
                       </p>
                     </div>
-                    <div className="flex items-center gap-2 mt-3 pt-2 border-t border-zinc-800/50">
+                    <div className="flex items-center gap-1.5 mt-2.5 pt-2 border-t border-zinc-800/50">
                       <button
                         onClick={() => copyToClipboard('+998774997155', 'Telefon')}
-                        className="text-[11px] px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 flex items-center gap-1 transition-colors"
+                        className="text-[10px] px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 flex items-center gap-1 transition-colors"
                       >
                         {copiedField === 'Telefon' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
                         <span>{copiedField === 'Telefon' ? "Nusxalandi" : "Nusxalash"}</span>
                       </button>
                       <a
                         href="tel:+998774997155"
-                        className="text-[11px] px-2.5 py-1 rounded bg-emerald-950/50 hover:bg-emerald-900/60 text-emerald-300 border border-emerald-800/50 transition-colors"
+                        className="text-[10px] px-2.5 py-1 rounded bg-emerald-950/50 hover:bg-emerald-900/60 text-emerald-300 border border-emerald-800/50 transition-colors"
                       >
                         Qo'ng'iroq
                       </a>

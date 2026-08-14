@@ -15,11 +15,34 @@ import dotenv from "dotenv";
 dotenv.config({ override: true });
 
 const DEFAULT_GROQ_API_KEY = process.env.GROQ_API_KEY || "";
+let groqKeyInvalidated = false;
+
+function isValidGroqKey(key?: string): boolean {
+  if (!key) return false;
+  const trimmed = key.trim();
+  if (
+    !trimmed || 
+    trimmed === "MY_GROQ_API_KEY" || 
+    trimmed === "YOUR_GROQ_API_KEY" || 
+    trimmed.startsWith("MY_") ||
+    trimmed.includes("...") || 
+    trimmed.length < 25 ||
+    !trimmed.startsWith("gsk_")
+  ) {
+    return false;
+  }
+  return true;
+}
 
 function getGroqClient(customKey?: string) {
-  const apiKey = customKey || DEFAULT_GROQ_API_KEY;
-  if (!apiKey) return null;
-  return new Groq({ apiKey });
+  if (groqKeyInvalidated && !customKey) return null;
+  const apiKey = (customKey || DEFAULT_GROQ_API_KEY).trim();
+  if (!isValidGroqKey(apiKey)) return null;
+  try {
+    return new Groq({ apiKey });
+  } catch (e) {
+    return null;
+  }
 }
 
 function getPythonExecutable(): string {
@@ -155,7 +178,23 @@ const pythonStdLib = new Set([
   'multiprocessing', 'traceback', 'collections', 'itertools', 'base64', 'hashlib',
   'socket', 'struct', 'copy', 'dataclasses', 'enum', 'inspect', 'io', 'glob', 'shutil',
   'tempfile', 'csv', 'xml', 'html', 'http', 'email', 'ast', 'dis', 'gc', 'platform',
-  'signal', 'weakref', 'abc', 'contextlib', 'typing_extensions', 'types', 'unittest'
+  'signal', 'weakref', 'abc', 'contextlib', 'typing_extensions', 'types', 'unittest',
+  'ctypes', 'queue', 'ssl', 'warnings', 'uuid', 'decimal', 'fractions', 'heapq',
+  'bisect', 'array', 'shlex', 'zlib', 'gzip', 'zipfile', 'tarfile', 'pickle', 'shelve',
+  'dbm', 'reprlib', 'pprint', 'secrets', 'hmac', 'calendar', 'locale', 'gettext',
+  'argparse', 'optparse', 'operator', 'codecs', 'errno', 'selectors', 'mimetypes',
+  'cgi', 'cgitb', 'wsgiref', 'ipaddress', 'turtle', 'tkinter', 'venv', 'zipimport'
+]);
+
+const commonLocalModuleNames = new Set([
+  'handlers', 'handler', 'data', 'utils', 'util', 'config', 'settings', 'database', 'db',
+  'models', 'model', 'keyboards', 'keyboard', 'buttons', 'button', 'states', 'state',
+  'middlewares', 'middleware', 'filters', 'filter', 'views', 'view', 'helpers', 'helper',
+  'services', 'service', 'routes', 'route', 'bot', 'app', 'main', 'core', 'plugins',
+  'plugin', 'locales', 'locale', 'texts', 'text', 'keyboards_inline', 'inline', 'loader',
+  'admin', 'user', 'client', 'common', 'constants', 'const', 'types', 'schemas', 'schema',
+  'enums', 'functions', 'logic', 'callbacks', 'callback', 'menus', 'menu', 'crud',
+  'tasks', 'events', 'api', 'tools'
 ]);
 
 const pythonPkgMap: Record<string, string> = {
@@ -195,6 +234,37 @@ const pythonPkgMap: Record<string, string> = {
   'openai': 'openai'
 };
 
+function isLocalPythonModule(botDir: string, modName: string): boolean {
+  if (!modName) return true;
+  const lower = modName.toLowerCase().trim();
+  if (!lower) return true;
+  if (pythonStdLib.has(lower)) return true;
+
+  // Check if there is an explicit external package mapping (like telebot -> pyTelegramBotAPI)
+  if (pythonPkgMap[lower]) return false;
+
+  // If it's a known generic project module name
+  if (commonLocalModuleNames.has(lower)) {
+    return true;
+  }
+
+  // Check if file or directory exists anywhere in bot workspace
+  const directPy = path.join(botDir, `${modName}.py`);
+  const directDir = path.join(botDir, modName);
+  if (fs.existsSync(directPy) || fs.existsSync(directDir)) return true;
+
+  try {
+    const allFiles = fs.readdirSync(botDir);
+    for (const f of allFiles) {
+      if (f.toLowerCase() === `${lower}.py` || f.toLowerCase() === lower) {
+        return true;
+      }
+    }
+  } catch (e) {}
+
+  return false;
+}
+
 function autoDetectPythonDependencies(botDir: string, pyFiles: string[]): string[] {
   const detected = new Set<string>();
   for (const pyFile of pyFiles) {
@@ -214,7 +284,7 @@ function autoDetectPythonDependencies(botDir: string, pyFiles: string[]): string
           const parts = importMatch[1].split(',');
           for (let p of parts) {
             p = p.trim().split(/\s+/)[0].split('.')[0];
-            if (p && !pythonStdLib.has(p)) {
+            if (p && !isLocalPythonModule(botDir, p)) {
               detected.add(pythonPkgMap[p] || p);
             }
           }
@@ -224,7 +294,7 @@ function autoDetectPythonDependencies(botDir: string, pyFiles: string[]): string
         const fromMatch = noComment.match(/^(?:from)\s+([a-zA-Z0-9_.]+)\s+import/);
         if (fromMatch) {
           const mod = fromMatch[1].split('.')[0];
-          if (mod && !pythonStdLib.has(mod)) {
+          if (mod && !isLocalPythonModule(botDir, mod)) {
             detected.add(pythonPkgMap[mod] || mod);
           }
         }
@@ -232,6 +302,95 @@ function autoDetectPythonDependencies(botDir: string, pyFiles: string[]): string
     } catch (e) {}
   }
   return Array.from(detected);
+}
+
+function sanitizeRequirementsTxt(botDir: string, reqPath: string): string[] {
+  if (!fs.existsSync(reqPath)) return [];
+  try {
+    const content = fs.readFileSync(reqPath, 'utf8');
+    const lines = content.split('\n');
+    const validLines: string[] = [];
+    const seen = new Set<string>();
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#')) continue;
+      const pkgName = line.split(/[=<>!~;@\s]/)[0].trim();
+      if (!pkgName) continue;
+      if (isLocalPythonModule(botDir, pkgName)) {
+        continue;
+      }
+      if (seen.has(line.toLowerCase())) continue;
+      seen.add(line.toLowerCase());
+      validLines.push(line);
+    }
+
+    fs.writeFileSync(reqPath, validLines.length > 0 ? validLines.join('\n') + '\n' : '');
+    return validLines;
+  } catch (e) {
+    return [];
+  }
+}
+
+function autoRepairPythonFiles(botDir: string, pyFiles: string[]) {
+  const pyBin = getPythonExecutable();
+  for (const file of pyFiles) {
+    const fullPath = path.join(botDir, file);
+    if (!fs.existsSync(fullPath)) continue;
+    try {
+      let content = fs.readFileSync(fullPath, 'utf8');
+      let modified = false;
+
+      // 1. Replace HTML entities if present in Python source
+      if (content.includes('&lt;') || content.includes('&gt;') || content.includes('&amp;') || content.includes('&quot;')) {
+        content = content
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&quot;/g, '"')
+          .replace(/&#39;/g, "'")
+          .replace(/&amp;/g, '&');
+        modified = true;
+      }
+
+      // 2. Fix broken unclosed string concatenation at line ends, e.g. "*Text*\n"\n or "...\n"\n
+      const lines = content.split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        // If a line ends with a quote followed by a backslash but the next line is a quote alone or broken
+        if (line.endsWith('"\\') || line.endsWith("'\\")) {
+          // Check next line
+          if (i + 1 < lines.length && lines[i + 1].trim() === '"\\') {
+            lines[i + 1] = '';
+            modified = true;
+          }
+        }
+      }
+      if (modified) {
+        content = lines.filter((_, idx) => lines[idx] !== '' || idx === lines.length - 1).join('\n');
+        fs.writeFileSync(fullPath, content);
+      }
+
+      // Test compilation
+      try {
+        execSync(`${pyBin} -m py_compile "${fullPath}"`, { stdio: 'pipe' });
+      } catch (compileErr: any) {
+        // If compilation failed due to unterminated string literal, let's fix multiline literals
+        const errMsg = compileErr?.stderr?.toString() || compileErr?.stdout?.toString() || '';
+        if (errMsg.includes('unterminated string literal') || errMsg.includes('SyntaxError')) {
+          // Replace single double quotes enclosing multi-line texts with triple quotes or safe formatting
+          console.warn(`[Python Auto-Repair]: Syntax issue detected in ${file}. Repairing quotes...`);
+          // Clean invalid raw newlines inside single double-quoted strings
+          const repaired = content.replace(/(?<!\\)"([^"\n\\]*)\n([^"\n\\]*)"/g, '"""$1\n$2"""');
+          if (repaired !== content) {
+            fs.writeFileSync(fullPath, repaired);
+            try {
+              execSync(`${pyBin} -m py_compile "${fullPath}"`, { stdio: 'pipe' });
+            } catch (e2) {}
+          }
+        }
+      }
+    } catch (e) {}
+  }
 }
 
 function killTree(pid: number) {
@@ -282,24 +441,25 @@ async function startBot(botId: string) {
         runningBots.delete(botId);
     }
 
+    const botDir = path.join(process.cwd(), 'bots_running', botId);
+
     // Force kill any process tied to this bot directory or botId
+    try {
+        execSync(`pkill -9 -f "${botDir}"`, { stdio: 'ignore' });
+        killedOld = true;
+    } catch (e) {}
     try {
         execSync(`pkill -9 -f "${botId}"`, { stdio: 'ignore' });
         killedOld = true;
     } catch (e) {}
     try {
-        execSync(`pkill -9 -f "bots_running/${botId}"`, { stdio: 'ignore' });
-        killedOld = true;
-    } catch (e) {}
-    try {
-        const botDir = path.join(process.cwd(), 'bots_running', botId);
         execSync(`fuser -k -9 "${botDir}"`, { stdio: 'ignore' });
         killedOld = true;
     } catch (e) {}
     
     // Kill from PID file (orphans from server restarts)
     try {
-        const pidPath = path.join(process.cwd(), 'bots_running', botId, '.pid');
+        const pidPath = path.join(botDir, '.pid');
         if (fs.existsSync(pidPath)) {
             const oldPidStr = fs.readFileSync(pidPath, 'utf8').trim();
             if (oldPidStr) {
@@ -309,7 +469,7 @@ async function startBot(botId: string) {
                     killedOld = true;
                 }
             }
-            fs.unlinkSync(pidPath);
+            try { fs.unlinkSync(pidPath); } catch (e) {}
         }
     } catch (e) {
         console.warn(`[startBot]: Error cleaning up old pid for ${botId}:`, e);
@@ -387,7 +547,6 @@ async function startBot(botId: string) {
     }
 
     // 3. Workspace dir check
-    const botDir = path.join(process.cwd(), 'bots_running', botId);
     const dirExists = fs.existsSync(botDir) && fs.readdirSync(botDir).length > 0;
 
     if (!bot && !dirExists) {
@@ -610,8 +769,15 @@ async function startBot(botId: string) {
     // 9. Intelligent Python package detection & requirements.txt sync
     if (activeLanguage === 'python' || pyFiles.length > 0) {
         addBotLog(botId, 'deploy', `🔍 Python fayllari va kutubxonalar tahlil qilinmoqda...`);
-        const detectedPkgs = autoDetectPythonDependencies(botDir, pyFiles);
+        autoRepairPythonFiles(botDir, pyFiles);
         const reqPath = path.join(botDir, 'requirements.txt');
+        
+        // Sanitize any existing requirements.txt first
+        if (fs.existsSync(reqPath)) {
+            sanitizeRequirementsTxt(botDir, reqPath);
+        }
+
+        const detectedPkgs = autoDetectPythonDependencies(botDir, pyFiles);
         let existingReqs = '';
         if (fs.existsSync(reqPath)) {
             existingReqs = fs.readFileSync(reqPath, 'utf8');
@@ -629,27 +795,52 @@ async function startBot(botId: string) {
             addBotLog(botId, 'deploy', `⚡ Python kodingizdan avto-aniqlangan va requirements.txt ga qo'shilgan kutubxonalar: ${missingPkgs.join(', ')}`);
             const newContent = (existingReqs ? existingReqs.trim() + '\n' : '') + missingPkgs.join('\n') + '\n';
             fs.writeFileSync(reqPath, newContent);
+            sanitizeRequirementsTxt(botDir, reqPath);
         } else if (!existingReqs && detectedPkgs.length > 0) {
             fs.writeFileSync(reqPath, detectedPkgs.join('\n') + '\n');
+            sanitizeRequirementsTxt(botDir, reqPath);
             addBotLog(botId, 'deploy', `⚡ requirements.txt yaratildi: ${detectedPkgs.join(', ')}`);
         }
 
         // Automatic pip install
-        if (fs.existsSync(reqPath) && fs.readFileSync(reqPath, 'utf8').trim().length > 0) {
-            addBotLog(botId, 'deploy', `📦 Python kutubxonalari o'rnatilmoqda (pip install -r requirements.txt)...`);
-            const pyBin = getPythonExecutable();
-            try {
+        if (fs.existsSync(reqPath)) {
+            const validReqs = sanitizeRequirementsTxt(botDir, reqPath);
+            if (validReqs.length > 0) {
+                addBotLog(botId, 'deploy', `📦 Python kutubxonalari o'rnatilmoqda (pip install -r requirements.txt)...`);
+                const pyBin = getPythonExecutable();
                 try {
-                    execSync(`${pyBin} -m pip --version`, { stdio: 'ignore', env: childEnv });
-                } catch {
-                    addBotLog(botId, 'deploy', `⚙️ Pip topilmadi, pip yuklanmoqda...`);
-                    execSync(`curl -sSL https://bootstrap.pypa.io/get-pip.py | ${pyBin} - --break-system-packages`, { timeout: 60000, stdio: 'ignore', env: childEnv });
+                    try {
+                        execSync(`${pyBin} -m pip --version`, { stdio: 'ignore', env: childEnv });
+                    } catch {
+                        addBotLog(botId, 'deploy', `⚙️ Pip topilmadi, pip yuklanmoqda...`);
+                        execSync(`curl -sSL https://bootstrap.pypa.io/get-pip.py | ${pyBin} - --break-system-packages`, { timeout: 60000, stdio: 'ignore', env: childEnv });
+                    }
+                    execSync(`${pyBin} -m pip install --break-system-packages --no-cache-dir -r requirements.txt`, { cwd: botDir, timeout: 120000, encoding: 'utf8', env: childEnv });
+                    addBotLog(botId, 'deploy', `✅ Python kutubxonalari muvaffaqiyatli o'rnatildi.`);
+                } catch (pipErr: any) {
+                    const errMsg = (pipErr.stderr || pipErr.stdout || pipErr.message || '').toString();
+                    
+                    // Check if a specific local module was erroneously attempted
+                    const match = errMsg.match(/No matching distribution found for ([a-zA-Z0-9_\-.]+)/i) || 
+                                  errMsg.match(/Could not find a version that satisfies the requirement ([a-zA-Z0-9_\-.]+)/i);
+                    
+                    if (match && match[1]) {
+                        const badPkg = match[1].trim();
+                        addBotLog(botId, 'deploy', `ℹ️ '${badPkg}' PyPI da mavjud emas (mahalliy fayl yoki modul). requirements.txt dan olib tashlandi.`);
+                        const currentReqs = fs.readFileSync(reqPath, 'utf8').split('\n');
+                        const filteredReqs = currentReqs.filter(l => !l.trim().toLowerCase().startsWith(badPkg.toLowerCase()));
+                        fs.writeFileSync(reqPath, filteredReqs.join('\n'));
+                        
+                        if (filteredReqs.filter(l => l.trim()).length > 0) {
+                            try {
+                                execSync(`${pyBin} -m pip install --break-system-packages --no-cache-dir -r requirements.txt`, { cwd: botDir, timeout: 120000, encoding: 'utf8', env: childEnv });
+                                addBotLog(botId, 'deploy', `✅ Asosiy tashqi kutubxonalar muvaffaqiyatli o'rnatildi.`);
+                            } catch (retryErr: any) {}
+                        }
+                    } else {
+                        addBotLog(botId, 'deploy', `⚠️ Pip install ogohlantirish: ${errMsg.slice(0, 300)}`);
+                    }
                 }
-                execSync(`${pyBin} -m pip install --break-system-packages --no-cache-dir -r requirements.txt`, { cwd: botDir, timeout: 120000, encoding: 'utf8', env: childEnv });
-                addBotLog(botId, 'deploy', `✅ Python kutubxonalari muvaffaqiyatli o'rnatildi.`);
-            } catch (pipErr: any) {
-                const errMsg = (pipErr.stderr || pipErr.stdout || pipErr.message || '').toString();
-                addBotLog(botId, 'deploy', `⚠️ Pip install ogohlantirish: ${errMsg.slice(0, 300)}`);
             }
         }
     } else if (activeLanguage === 'nodejs' || hasPackageJson) {
@@ -689,11 +880,11 @@ async function startBot(botId: string) {
                 if (targetLanguage === 'python') {
                     targetEntryPoint = 'main.py';
                     fullEntryPath = path.join(botDir, targetEntryPoint);
-                    fs.writeFileSync(fullEntryPath, '# BotForge Starter Python Bot\nimport time\nprint("🤖 Python BotForge Starter Active.")\nwhile True:\n    time.sleep(60)\n', 'utf8');
+                    fs.writeFileSync(fullEntryPath, '# CloudBot Starter Python Bot\nimport time\nprint("🤖 Python CloudBot Starter Active.")\nwhile True:\n    time.sleep(60)\n', 'utf8');
                 } else {
                     targetEntryPoint = 'index.js';
                     fullEntryPath = path.join(botDir, targetEntryPoint);
-                    fs.writeFileSync(fullEntryPath, '// BotForge Starter Node.js Bot\nconsole.log("🤖 Node.js BotForge Starter Active.");\nsetInterval(() => {}, 60000);\n', 'utf8');
+                    fs.writeFileSync(fullEntryPath, '// CloudBot Starter Node.js Bot\nconsole.log("🤖 Node.js CloudBot Starter Active.");\nsetInterval(() => {}, 60000);\n', 'utf8');
                 }
                 addBotLog(botId, 'system', `ℹ️ Boshlang'ich ${targetEntryPoint} fayli yaratildi.`);
             }
@@ -704,11 +895,11 @@ async function startBot(botId: string) {
         }
 
         let cmd = 'node';
-        let args: string[] = [targetEntryPoint];
+        let args: string[] = [fullEntryPath];
 
         if (targetLanguage === 'python') {
             cmd = getPythonExecutable();
-            args = ['-u', targetEntryPoint];
+            args = ['-u', fullEntryPath];
         } else if (targetLanguage === 'go') {
             const botBin = path.join(botDir, 'bot_bin');
             if (fs.existsSync(botBin)) {
@@ -717,7 +908,7 @@ async function startBot(botId: string) {
             } else {
                 const localGo = path.join(process.cwd(), '.go', 'bin', 'go');
                 cmd = fs.existsSync(localGo) ? localGo : 'go';
-                args = ['run', targetEntryPoint];
+                args = ['run', fullEntryPath];
             }
         } else if (targetLanguage === 'rust') {
             if (fs.existsSync(path.join(botDir, 'Cargo.toml'))) {
@@ -725,21 +916,21 @@ async function startBot(botId: string) {
                 args = ['run'];
             } else {
                 cmd = 'rustc';
-                args = [targetEntryPoint, '-o', 'bot_bin'];
+                args = [fullEntryPath, '-o', 'bot_bin'];
             }
         } else if (targetLanguage === 'ruby') {
             cmd = 'ruby';
-            args = [targetEntryPoint];
+            args = [fullEntryPath];
         } else if (targetLanguage === 'php') {
             cmd = 'php';
-            args = [targetEntryPoint];
+            args = [fullEntryPath];
         } else if (targetLanguage === 'nodejs') {
             if (targetEntryPoint.endsWith('.ts')) {
                 cmd = 'npx';
-                args = ['tsx', targetEntryPoint];
+                args = ['tsx', fullEntryPath];
             } else {
                 cmd = 'node';
-                args = [targetEntryPoint];
+                args = [fullEntryPath];
             }
         }
 
@@ -771,6 +962,18 @@ async function startBot(botId: string) {
                 // Filter out noisy python framework warnings & pip messages
                 if (line.includes('RuntimeWarning') || line.includes('tracemalloc')) continue;
                 if (line.includes('WARNING: Running pip as the') || line.includes('Requirement already satisfied')) continue;
+
+                // Check for Telegram Conflict Error
+                if (
+                    line.includes('TelegramConflictError') || 
+                    line.includes('terminated by other getUpdates request') || 
+                    line.includes('Conflict: terminated') ||
+                    line.includes('ConflictError')
+                ) {
+                    addBotLog(botId, 'run', `🚨 TELEGRAM KONFLIKT XATOSI: Ushbu Bot Token boshqa bir joyda (shaxsiy kompyuteringizda yoki boshqa bot sifatida) ayni vaqtda ishlab turibdi! Telegram bir vaqtda faqat 1 ta ulanishga ruxsat beradi.`);
+                    addBotLog(botId, 'system', `💡 Yechim: 1) Boshqa joydagi botni to'xtating. 2) Yoki @BotFather orqali yangi token oling.`);
+                    continue;
+                }
 
                 if (isStderr) {
                     if (line.startsWith('INFO:') || line.includes(' - INFO - ') || line.includes('Starting polling') || line.includes('Updates handling')) {
@@ -851,50 +1054,8 @@ async function startBot(botId: string) {
         });
     };
 
-    const reqFilePath = path.join(botDir, 'requirements.txt');
-    const hasReqFile = fs.existsSync(reqFilePath);
-
-    if ((bot.language === 'python' || pyFiles.length > 0) && hasReqFile) {
-        addBotLog(botId, 'deploy', `⚡ Python loyihasi. requirements.txt orqali kutubxonalar o'rnatilmoqda (pip install)...`);
-        
-        const pyBin = getPythonExecutable();
-        const pipInstall = spawn(pyBin, ['-m', 'pip', 'install', '--break-system-packages', '-r', 'requirements.txt'], { cwd: botDir, env: childEnv });
-        runningBots.set(botId, pipInstall);
-
-        pipInstall.stdout.on('data', (data) => {
-            const lines = data.toString().split('\n');
-            for (let line of lines) {
-                line = line.trim();
-                if (!line) continue;
-                if (line.includes('Requirement already satisfied') || line.includes('WARNING: Running pip as the')) continue;
-                addBotLog(botId, 'deploy', line);
-            }
-        });
-
-        pipInstall.stderr.on('data', (data) => {
-            const lines = data.toString().split('\n');
-            for (let line of lines) {
-                line = line.trim();
-                if (!line) continue;
-                if (line.includes('Requirement already satisfied') || line.includes('WARNING: Running pip as the')) continue;
-                addBotLog(botId, 'deploy', line);
-            }
-        });
-
-        pipInstall.on('error', (err: any) => {
-            addBotLog(botId, 'deploy', `⚠️ pip install xatoligi: ${err.message}`);
-            runBotProcess();
-        });
-
-        pipInstall.on('close', (code) => {
-            runningBots.delete(botId);
-            if (code === 0) {
-                addBotLog(botId, 'deploy', `✅ Python kutubxonalari muvaffaqiyatli o'rnatildi!`);
-            } else {
-                addBotLog(botId, 'deploy', `⚠️ pip install kodi ${code} bilan tugadi, bot ishga tushirilmoqda...`);
-            }
-            runBotProcess();
-        });
+    if (bot.language === 'python' || pyFiles.length > 0) {
+        runBotProcess();
     } else if (bot.language === 'nodejs' && fs.existsSync(path.join(botDir, 'package.json'))) {
         addBotLog(botId, 'deploy', `⚡ Node JS loyihasi. package.json tekshirilmoqda va sozlanmoqda...`);
         try {
@@ -1130,7 +1291,7 @@ async function startServer() {
 
   // API Routes
   app.get("/api/health", (req, res) => {
-    res.json({ status: "ok", service: "BotForge Backend" });
+    res.json({ status: "ok", service: "CloudBot Backend" });
   });
 
   // Contact Form Submission (Tezkor xabar yuborish -> Email & Firestore)
@@ -1762,13 +1923,28 @@ async function startServer() {
       db.prepare('UPDATE bots SET status = ? WHERE id = ?').run('stopped', id);
       updateFirestoreBotStatus(id, 'stopped');
       
-      // Kill process
+      // Kill process from map
       const runningBot = runningBots.get(id);
       if (runningBot) {
         try {
           if (runningBot.pid) killTree(runningBot.pid);
         } catch (e) {}
         runningBots.delete(id);
+      }
+
+      // Thorough process and folder cleanup
+      const botDir = path.join(process.cwd(), 'bots_running', id);
+      try { execSync(`pkill -9 -f "${botDir}"`, { stdio: 'ignore' }); } catch (e) {}
+      try { execSync(`pkill -9 -f "${id}"`, { stdio: 'ignore' }); } catch (e) {}
+      try { execSync(`fuser -k -9 "${botDir}"`, { stdio: 'ignore' }); } catch (e) {}
+      
+      const pidPath = path.join(botDir, '.pid');
+      if (fs.existsSync(pidPath)) {
+        try {
+          const oldPid = parseInt(fs.readFileSync(pidPath, 'utf8').trim(), 10);
+          if (!isNaN(oldPid)) killTree(oldPid);
+          fs.unlinkSync(pidPath);
+        } catch (e) {}
       }
       
       res.json({ message: `Bot ${id} to'xtatildi`, status: 'stopped' });
@@ -2076,6 +2252,51 @@ async function startServer() {
     };
   }
 
+  // Get user's GitHub repositories (both public and private)
+  app.get("/api/github/repos", requireAuth, async (req: AuthRequest, res) => {
+    const githubToken = ((req.query.token || req.headers['x-github-token'] || '') as string).trim();
+    if (!githubToken) {
+      return res.status(400).json({ error: "GitHub Token taqdim etilmadi" });
+    }
+
+    try {
+      const response = await fetch("https://api.github.com/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member", {
+        headers: {
+          "Authorization": `Bearer ${githubToken}`,
+          "Accept": "application/vnd.github+json",
+          "User-Agent": "CloudBot-Platform"
+        }
+      });
+
+      if (!response.ok) {
+        const errText = await response.text();
+        return res.status(response.status).json({ 
+          error: `GitHub API xatosi (${response.status}): ${errText || 'Token ruxsati yetarli emas'}` 
+        });
+      }
+
+      const repos = await response.json();
+      const mapped = repos.map((r: any) => ({
+        id: r.id,
+        name: r.name,
+        fullName: r.full_name,
+        private: r.private,
+        url: r.html_url,
+        cloneUrl: r.clone_url,
+        description: r.description || '',
+        language: r.language || 'Code',
+        defaultBranch: r.default_branch || 'main',
+        updatedAt: r.updated_at,
+        stars: r.stargazers_count || 0
+      }));
+
+      return res.json({ repos: mapped });
+    } catch (err: any) {
+      console.error("Error fetching GitHub user repos:", err);
+      return res.status(500).json({ error: "GitHub repozitoriyalarini yuklab bo'lmadi: " + err.message });
+    }
+  });
+
   // Real GitHub import API
   app.post("/api/bots/github-import", requireAuth, async (req: AuthRequest, res) => {
     const { repoUrl, id, name: customName, githubToken: bodyGithubToken } = req.body;
@@ -2178,7 +2399,7 @@ async function startServer() {
               zipUrl = `https://api.github.com/repos/${owner}/${repo}/zipball/${branch}`;
               fetchHeaders['Authorization'] = `token ${githubToken}`;
               fetchHeaders['Accept'] = 'application/vnd.github+json';
-              fetchHeaders['User-Agent'] = 'BotForge App';
+              fetchHeaders['User-Agent'] = 'CloudBot App';
             }
 
             console.log(`[GitHub Import] Zip URL tekshirilmoqda: ${zipUrl}`);
@@ -2413,7 +2634,7 @@ async function startServer() {
         fs.mkdirSync(botDir, { recursive: true });
       }
 
-      let envLines: string[] = ["# BotForge Generated Environment Variables"];
+      let envLines: string[] = ["# CloudBot Generated Environment Variables"];
       for (const [k, v] of Object.entries(envVars)) {
         if (k && typeof k === 'string') {
           envLines.push(`${k.trim()}=${String(v || '').trim()}`);
@@ -2500,7 +2721,7 @@ async function startServer() {
         let secrets: any[] = [];
 
         if (query.includes("kino") || query.includes("cinema") || query.includes("film")) {
-          explanation = "🎬 Ushbu mukammal Kino va Serial Qidiruv boti maxsus BotForge AI platformasida tayyorlandi. Bot Telegraf kutubxonasiga asoslangan va sirlarni (BOT_TOKEN, ADMIN_ID) to'liq izolyatsiya qilgan. Bot nomiga ko'ra inline filtrlaydi va foydalanuvchiga tomosha qilish linksini jo'natadi.";
+          explanation = "🎬 Ushbu mukammal Kino va Serial Qidiruv boti maxsus CloudBot AI platformasida tayyorlandi. Bot Telegraf kutubxonasiga asoslangan va sirlarni (BOT_TOKEN, ADMIN_ID) to'liq izolyatsiya qilgan. Bot nomiga ko'ra inline filtrlaydi va foydalanuvchiga tomosha qilish linksini jo'natadi.";
           files = [
             {
               filename: "index.js",
@@ -2531,7 +2752,7 @@ bot.hears('🎬 Kinolar Ro\\'yxati', (ctx) => {
 });
 
 bot.hears('ℹ️ Bot haqida', (ctx) => {
-  ctx.reply("Ushbu bot BotForge AI Generator orqali mutlaqo tekin va xavfsiz tarzda tayyorlangan.");
+  ctx.reply("Ushbu bot CloudBot AI Generator orqali mutlaqo tekin va xavfsiz tarzda tayyorlangan.");
 });
 
 bot.hears(/\\/kino_(\\d+)/, (ctx) => {
@@ -2564,7 +2785,7 @@ bot.launch().then(() => console.log('Kino boti ishga tushdi!'));`
             {
               filename: "package.json",
               content: `{
-  "name": "botforge-cinema-bot",
+  "name": "cloudbot-cinema-bot",
   "version": "1.0.0",
   "main": "index.js",
   "dependencies": {
@@ -2582,7 +2803,7 @@ bot.launch().then(() => console.log('Kino boti ishga tushdi!'));`
             { key: "ADMIN_ID", description: "Boshqaruvchi administratorning telegram raqamli ID si", placeholder: "508129341" }
           ];
         } else if (query.includes("do'kon") || query.includes("shop") || query.includes("dokon") || query.includes("store")) {
-          explanation = "🛍️ BotForge do'kon boti muvaffaqiyatli tayyorlandi. Ushbu bot mahsulotlar ro'yxatini shakllantiradi va xaridor buyurtma tugmasini bosganda sizning administrator ID guruhizga zudlik bilan hisobot jo'natadi.";
+          explanation = "🛍️ CloudBot do'kon boti muvaffaqiyatli tayyorlandi. Ushbu bot mahsulotlar ro'yxatini shakllantiradi va xaridor buyurtma tugmasini bosganda sizning administrator ID guruhizga zudlik bilan hisobot jo'natadi.";
           files = [
             {
               filename: "index.js",
@@ -2599,12 +2820,12 @@ const products = [
 ];
 
 bot.start((ctx) => {
-  ctx.reply(\`Assalomu alaykum, BotForge Do'koniga xush kelibsiz! \\nSifatli elektronika mahsulotlarini xarid qiling.\`,
-    Markup.keyboard([['🛍\ufe0f Mahsulotlar', '🛒 Savatcha'], ['📞 Bog\\'lanish']]).resize()
+  ctx.reply(\`Assalomu alaykum, CloudBot Do'koniga xush kelibsiz! \\nSifatli elektronika mahsulotlarini xarid qiling.\`,
+    Markup.keyboard([['🛍️ Mahsulotlar', '🛒 Savatcha'], ['📞 Bog\\'lanish']]).resize()
   );
 });
 
-bot.hears('🛍\ufe0f Mahsulotlar', (ctx) => {
+bot.hears('🛍️ Mahsulotlar', (ctx) => {
   products.forEach(p => {
     ctx.replyWithMarkdown(\`📦 *\${p.name}*\\n💰 Narxi: *\${p.price}*\\n📝 Batafsil: _\${p.desc}_\`, 
       Markup.inlineKeyboard([
@@ -2627,7 +2848,7 @@ bot.action(/buy_(\\d+)/, (ctx) => {
 });
 
 bot.hears('📞 Bog\\'lanish', (ctx) => {
-  ctx.reply("Bizning aloqa markazimiz: @botforge_support\\nTelefon: +998 90 123 45 67");
+  ctx.reply("Bizning aloqa markazimiz: @cloudbot_support\\nTelefon: +998 90 123 45 67");
 });
 
 bot.launch().then(() => console.log('Do\\'kon boti yoqildi!'));`
@@ -2635,7 +2856,7 @@ bot.launch().then(() => console.log('Do\\'kon boti yoqildi!'));`
             {
               filename: "package.json",
               content: `{
-  "name": "botforge-shop-bot",
+  "name": "cloudbot-shop-bot",
   "version": "1.0.0",
   "main": "index.js",
   "dependencies": {
@@ -2664,7 +2885,7 @@ const bot = new Telegraf(process.env.BOT_TOKEN);
 const ADMIN_ID = process.env.ADMIN_ID;
 
 bot.start((ctx) => {
-  ctx.reply(\`Assalomu alaykum \${ctx.from.first_name}! BotForge aqlli generator boti ishga tushdi.\\nMenga biron bir xabar yozib yuboring.\`);
+  ctx.reply(\`Assalomu alaykum \${ctx.from.first_name}! CloudBot aqlli generator boti ishga tushdi.\\nMenga biron bir xabar yozib yuboring.\`);
 });
 
 bot.help((ctx) => {
@@ -2672,7 +2893,7 @@ bot.help((ctx) => {
 });
 
 bot.on('text', (ctx) => {
-  ctx.reply(\`BotForge AI Qabul qildi: "\${ctx.message.text}"\`);
+  ctx.reply(\`CloudBot AI Qabul qildi: "\${ctx.message.text}"\`);
   if (ADMIN_ID) {
     bot.telegram.sendMessage(ADMIN_ID, \`Yangi xabar datchigi: "\${ctx.message.text}" from ID:\${ctx.from.id}\`);
   }
@@ -2683,7 +2904,7 @@ bot.launch().then(() => console.log('Echo boti yoqildi!'));`
             {
               filename: "package.json",
               content: `{
-  "name": "botforge-echo-bot",
+  "name": "cloudbot-echo-bot",
   "version": "1.0.0",
   "main": "index.js",
   "dependencies": {
@@ -2725,7 +2946,7 @@ bot.launch().then(() => console.log('Echo boti yoqildi!'));`
             "• **Pro Plan**: $19/oylik - 10 ta bot joylash, 145 AI tokin/kuniga, 24/7 uptime va batafsil loglar.\n" +
             "• **VIP Plan**: $49/oylik - 30 ta bot joylash, 500 AI tokin/kuniga, 24/7 uptime (maksimal tezlik) va prioritet yordam.";
         } else {
-          return "👋 Salom! BotForge AI platformasi loyihalaringizni barqaror, xavfsiz va eng tez serverlarda hosting qilishni ta'minlaydi. \n" +
+          return "👋 Salom! CloudBot AI platformasi loyihalaringizni barqaror, xavfsiz va eng tez serverlarda hosting qilishni ta'minlaydi. \n" +
             "Siz bu yerda istalgan botingizni generatsiya qilib, `.zip` shaklida yuklab olishingiz, so'ngra **Dashboard** panelimiz orqali zudlik bilan deploy qilishingiz mumkin. \n\n" +
             "Dasturlash sirlari, deploy va boshqa savollar bo'lsa, bemalol so'rang, men doim sizga yordam berishga tayyorman!";
         }
@@ -2743,6 +2964,7 @@ Sizga qo'yilgan qat'iy talablar:
 1. **Chala bo'lmagan kod**: Hech qanday joyda mock placeholder-lar, "..." belgilar, chala ketgan qismlar bo'lishi taqiqlanadi!
 2. **Ko'p faylli mukammal arxitektura**: Loyihani faqat bitta faylda emas, balki tartiblangan bir nechta modulli fayllarda yarating (index.js, package.json, .env.example, va h.k).
 3. **Secrets Isolation**: BOT_TOKEN, ADMIN_ID va barcha sirlarni "secrets" to'plamida qaytaring.
+4. **To'g'ri String Sintaksisi**: Python va JavaScript kodlarida ko'p qatorli matnlar uchun har doim toza uchlik qo'shtirnoq (\"\"\"...\"\"\") yoki bitta qatorda to'g'ri formatlangan \\n ishlating. Hech qachon qator oxirida yopilmagan qo'shtirnoq qoldirmang (unterminated string literal xatosining oldini oling).
 
 FAQAT ushbu formatdagi valid JSON obyektini qaytaring:
 {
@@ -2776,8 +2998,8 @@ FAQAT ushbu formatdagi valid JSON obyektini qaytaring:
               }
             }
           } else {
-            const systemInstruction = `Siz do'stona, professional va tajribali BotForge Platformasi hamrohi (Companion AI) yordamchisiz.
-Foydalanuvchining BotForge platformasi haqidagi savollariga o'zbek tilida aniq va chiroyli javob berasiz.`;
+            const systemInstruction = `Siz do'stona, professional va tajribali CloudBot Platformasi hamrohi (Companion AI) yordamchisiz.
+Foydalanuvchining CloudBot platformasi haqidagi savollariga o'zbek tilida aniq va chiroyli javob berasiz.`;
 
             let messages: any[] = [{ role: "system", content: systemInstruction }];
             if (chatHistory && Array.isArray(chatHistory)) {
@@ -2804,11 +3026,17 @@ Foydalanuvchining BotForge platformasi haqidagi savollariga o'zbek tilida aniq v
             }
           }
         } catch (groqErr: any) {
-          console.warn("Groq API error, falling back to Gemini:", groqErr?.message || groqErr);
+          const errMsg = groqErr?.message || String(groqErr);
+          if (groqErr?.status === 401 || errMsg.includes("Invalid API Key") || errMsg.includes("invalid_api_key")) {
+            groqKeyInvalidated = true;
+            console.log("[AI Engine]: Groq API key is invalid or expired. Switched to primary Gemini AI engine.");
+          } else {
+            console.log("[AI Engine]: Groq unavailable, falling back to Gemini:", errMsg);
+          }
         }
       }
 
-      // 2. Secondary Fallback: Gemini API
+      // 2. Secondary / Primary: Gemini API
       try {
         const client = getGeminiClient();
 
@@ -2822,10 +3050,11 @@ Sizga qo'yilgan qat'iy talablar:
    - Node.js uchun: 'index.js' (asosiy ishchi yadro), 'package.json' (to'liq dependenciyalar jadvali), '.env.example' (namunaviy maxfiy o'zgaruvchilar), 'commands.js' yoki 'database.js' (yordamchi modullar/xizmatlar).
    - Python uchun: 'main.py' (yadro kodi), 'requirements.txt' (kutubxonalar ro'yxati), 'handlers.py' va '.env.example'.
 3. **Konfiguratsiyani ajratish (Secrets Isolation)**: Har bir loyihada sirlarni (BOT_TOKEN, ADMIN_ID, ma'lumotlar bazasi URL, API kalitlar) kodning o'zidan TO'LIQ ajrating va process.env / osgetenv orqali chaqiring. Barcha sirlarni "secrets" to'plamida qaytaring.
-4. **Mustahkam va chiroyli funksionallik**: Inline tugmachalar, chiroyli Markdown formatlash, jozibali tabriknomalar, mukammal xatoliklarni ushlash (try-catch, global uncaught exceptions) va logerlarni to'liq qo'llang.`;
+4. **Mustahkam va chiroyli funksionallik**: Inline tugmachalar, chiroyli Markdown formatlash, jozibali tabriknomalar, mukammal xatoliklarni ushlash (try-catch, global uncaught exceptions) va logerlarni to'liq qo'llang.
+5. **To'g'ri String Sintaksisi (Valid String Literals)**: Python va JavaScript kodlarida ko'p qatorli matnlar uchun har doim toza uchlik qo'shtirnoq (\"\"\"...\"\"\") yoki bitta qatorda to'g'ri formatlangan \\n ishlating. Hech qachon qator oxirida ochiq/yopilmagan qo'shtirnoq qoldirmang (unterminated string literal xatosining oldini oling).`;
 
           const response = await client.models.generateContent({
-            model: "gemini-3.6-flash",
+            model: "gemini-2.5-flash",
             contents: prompt,
             config: {
               systemInstruction,
@@ -2876,13 +3105,13 @@ Sizga qo'yilgan qat'iy talablar:
           return res.json(JSON.parse(dataText));
 
         } else {
-          const systemInstruction = `Siz do'stona, professional va tajribali BotForge Platformasi hamrohi (Companion AI) yordamchisiz.
-Siz bot arxitekturasi kodini yozmaysiz. Buning o'rniga foydalanuvchining BotForge platformasidan foydalanish bo'yicha bergan har bir savoliga batafsil, o'zbek tilida yo'riqnomalar va aniq manzillarni ko'rsatib javob berasiz.
+          const systemInstruction = `Siz do'stona, professional va tajribali CloudBot Platformasi hamrohi (Companion AI) yordamchisiz.
+Siz bot arxitekturasi kodini yozmaysiz. Buning o'rniga foydalanuvchining CloudBot platformasidan foydalanish bo'yicha bergan har bir savoliga batafsil, o'zbek tilida yo'riqnomalar va aniq manzillarni ko'rsatib javob berasiz.
 
 Bizning platforma tuzilishi va imkoniyatlari quyidagicha:
-1. **Loyiha nomi**: BotForge AI - Dual-Mode bot yaratish va boshqarish tizimi.
+1. **Loyiha nomi**: CloudBot AI - Dual-Mode bot yaratish va boshqarish tizimi.
 2. **Dashboard Panel (/dashboard)**: Foydalanuvchining barcha botlari ro'yxati shu yerda turadi. Bu erda botni yuklash (fayl yoki .zip), uni yoqish (Play tugmasi), o'chirish (Stop tugmasi) va har bir botning real vaqtdagi ish stendini, CPU/Memory ko'rsatkichlarini hamda loglarini kuzatish mumkin.
-3. **Secrets & Configurations**: BotForge'da sirlar va konfiguratsiyalar juda xavfsiz saqlanadi. Kod generator hisoblangan Code-Agent Mode orqali olingan botlar uchun aynan o'sha erning o'zida ham maxsus Dynamic Secrets Table orqali sirlarni sozlash mumkin.
+3. **Secrets & Configurations**: CloudBot'da sirlar va konfiguratsiyalar juda xavfsiz saqlanadi. Kod generator hisoblangan Code-Agent Mode orqali olingan botlar uchun aynan o'sha erning o'zida ham maxsus Dynamic Secrets Table orqali sirlarni sozlash mumkin.
 4. **Admin Panel (/admin)**: Agar foydalanuvchi tizim administratori bo'lsa, ushbu panel unga barcha ro'yxatdan o'tgan foydalanuvchilar profillarini (user profiles), barcha botlarni hamda tizim sozlamalarini boshqarish imkonini beradi.
 5. **Pricing (Narxlar - /pricing)**: Premium hosting resurslari, xizmat ko'rsatish tariflari (Lite, Pro, Ultimate) haqida ma'lumot.
 6. **Ommabop muloqot va yo'naltiruvchi**: Savollarga terminal, deployment, domain sozlamalari, zip fayl paketlash bo'yicha aniq yo'l ko'rsatib javob bering.`;
@@ -2897,7 +3126,7 @@ Bizning platforma tuzilishi va imkoniyatlari quyidagicha:
           contents.push({ role: 'user', parts: [{ text: prompt }] });
 
           const response = await client.models.generateContent({
-            model: "gemini-3.6-flash",
+            model: "gemini-2.5-flash",
             contents: contents,
             config: {
               systemInstruction
@@ -2938,7 +3167,7 @@ Bizning platforma tuzilishi va imkoniyatlari quyidagicha:
         errMsgLower.includes("exhausted") || 
         errMsgLower.includes("429")
       ) {
-        errMsg = "Kechirasiz, BotForge AI xizmati (Gemini API) kunlik bepul so'rovlar limitiga yetdi (Rate Limit: 429). Iltimos, keyinchalik qaytadan urinib ko'ring yoki platformaning uzluksiz ishlashi uchun shaxsiy API kalitingizni Settings > Secrets panelida sozlang.";
+        errMsg = "Kechirasiz, CloudBot AI xizmati (Gemini API) kunlik bepul so'rovlar limitiga yetdi (Rate Limit: 429). Iltimos, keyinchalik qaytadan urinib ko'ring yoki platformaning uzluksiz ishlashi uchun shaxsiy API kalitingizni Settings > Secrets panelida sozlang.";
       } else if (
         errMsgLower.includes("api key") || 
         errMsgLower.includes("key not found") || 
@@ -2974,7 +3203,7 @@ Bizning platforma tuzilishi va imkoniyatlari quyidagicha:
       const zipBuffer = zip.toBuffer();
 
       res.setHeader("Content-Type", "application/zip");
-      res.setHeader("Content-Disposition", "attachment; filename=botforge-bot-code.zip");
+      res.setHeader("Content-Disposition", "attachment; filename=cloudbot-bot-code.zip");
       res.send(zipBuffer);
     } catch (err: any) {
       console.error("ZIP yaratishda xato:", err);
@@ -3006,6 +3235,11 @@ Bizning platforma tuzilishi va imkoniyatlari quyidagicha:
 
 async function restoreAndSuperviseBots() {
   console.log("🤖 [Bot Supervisor]: Botlarni avto-tiklash va fonda uzluksiz kuzatish moduli ishga tushdi.");
+
+  // Clean up any dangling processes from previous server lifecycles
+  try {
+    execSync(`pkill -9 -f "bots_running"`, { stdio: 'ignore' });
+  } catch (e) {}
 
   try {
     const sqliteBots = db.prepare("SELECT id, status FROM bots WHERE status = 'running'").all() as any[];

@@ -15,5 +15,10 @@ setPersistence(auth, browserLocalPersistence).catch(() => {
 
 export const googleProvider = new GoogleAuthProvider();
 export const githubProvider = new GithubAuthProvider();
+githubProvider.addScope('repo');
+githubProvider.addScope('read:user');
+githubProvider.setCustomParameters({
+  allow_signup: 'true'
+});
 
 

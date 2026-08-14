@@ -291,7 +291,7 @@ export const Messages: React.FC = () => {
         email = m.targetUserEmail || '';
       } else {
         name = "Shikoyatlar va takliflar";
-        email = 'admin@botforge.uz';
+        email = 'admin@cloudbot.uz';
         isSupport = true;
       }
     } else {
@@ -299,7 +299,7 @@ export const Messages: React.FC = () => {
       email = m.userEmail || '';
     }
 
-    if (email === 'admin@botforge.uz' || name === 'Shikoyatlar va takliflar') {
+    if (email === 'admin@cloudbot.uz' || email === 'admin@botforge.uz' || name === 'Shikoyatlar va takliflar') {
       isSupport = true;
     }
 
@@ -315,7 +315,7 @@ export const Messages: React.FC = () => {
   };
 
   const renderPartnerAvatar = (partner: { name: string; email: string; photoURL?: string; isSupport?: boolean }, sizeClass = "w-10 h-10") => {
-    if (partner.isSupport || partner.email === 'admin@botforge.uz' || partner.name === 'Shikoyatlar va takliflar') {
+    if (partner.isSupport || partner.email === 'admin@cloudbot.uz' || partner.email === 'admin@botforge.uz' || partner.name === 'Shikoyatlar va takliflar') {
       return (
         <img 
           src={feedbackAvatarImg} 
@@ -529,7 +529,7 @@ export const Messages: React.FC = () => {
       await safeSetDoc(msgRef, updateData, { merge: true });
 
       const partner = getChatPartner(activeMsg);
-      if (partner.email && partner.email.toLowerCase() !== user.email?.toLowerCase() && partner.email !== 'admin@botforge.uz') {
+      if (partner.email && partner.email.toLowerCase() !== user.email?.toLowerCase() && partner.email !== 'admin@cloudbot.uz' && partner.email !== 'admin@botforge.uz') {
         try {
           const notificationMsg = selectedFile 
             ? `📎 ${selectedFile.name}${replyText.trim() ? ': ' + replyText.trim() : ''}`

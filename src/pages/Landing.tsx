@@ -1,7 +1,7 @@
 import React from 'react';
 import { Button } from '../components/ui/button';
 import { motion } from 'motion/react';
-import { Zap, Shield, Terminal, Cpu } from 'lucide-react';
+import { Zap, Shield, Terminal, Cpu, Send, ExternalLink, Sparkles, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useNavigate } from 'react-router-dom';
 
@@ -92,6 +92,37 @@ export const Landing: React.FC = () => {
              {['Node.js', 'Python', 'Go', 'Rust', 'Ruby', 'PHP'].map(lang => (
                <div key={lang} className="text-2xl font-mono font-bold tracking-tighter">{lang}</div>
              ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Admin Telegram Direct Support CTA */}
+      <section className="py-16 px-4">
+        <div className="container mx-auto max-w-4xl">
+          <div className="relative p-8 md:p-10 rounded-3xl bg-gradient-to-br from-sky-950/40 via-card to-background border border-sky-500/30 overflow-hidden shadow-2xl">
+            <div className="absolute top-0 right-0 w-64 h-64 bg-sky-500/10 rounded-full blur-3xl pointer-events-none" />
+            <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-6 text-center md:text-left">
+              <div className="space-y-2">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/30 text-sky-400 text-xs font-semibold">
+                  <Send className="w-3 h-3" />
+                  <span>24/7 Shaxsiy Telegram Yordam</span>
+                </div>
+                <h3 className="text-2xl font-bold text-white">Bot sozlashda yordam kerakmi?</h3>
+                <p className="text-sm text-zinc-400 max-w-md">
+                  Administrator bilan to'g'ridan-to'g'ri Telegram orqali bog'laning va 5 daqiqa ichida loyihangizni serverga joylashtiring.
+                </p>
+              </div>
+              <a
+                href="https://t.me/shoh_deweloper"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2.5 px-6 py-3.5 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-sm transition-all shadow-xl shadow-sky-900/30 hover:scale-105 active:scale-95 shrink-0"
+              >
+                <Send className="w-4 h-4" />
+                <span>@shoh_deweloper ga yozish</span>
+                <ExternalLink className="w-4 h-4 opacity-70" />
+              </a>
+            </div>
           </div>
         </div>
       </section>

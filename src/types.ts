@@ -38,11 +38,31 @@ export interface Subscription {
   expiresAt?: string;
 }
 
+export interface ChatFileItem {
+  filename: string;
+  content: string;
+}
+
+export interface ChatSecretItem {
+  key: string;
+  description: string;
+  placeholder?: string;
+}
+
+export interface ChatMessageItem {
+  role: 'user' | 'model';
+  content: string;
+  isCustomMarkdown?: boolean;
+  files?: ChatFileItem[];
+  secrets?: ChatSecretItem[];
+}
+
 export interface ChatHistory {
   id: string;
   userId: string;
   persona: 'Agent' | 'Code Expert';
   text: string;
+  messages?: ChatMessageItem[];
   timestamp: any;
   pinned?: boolean;
 }

@@ -1,3 +1,3 @@
-// BotForge Starter Node.js Bot
-console.log("🤖 Node.js BotForge Starter Active.");
+// CloudBot Starter Node.js Bot
+console.log("🤖 Node.js CloudBot Starter Active.");
 setInterval(() => {}, 60000);
