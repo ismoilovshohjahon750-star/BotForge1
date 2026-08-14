@@ -69,9 +69,9 @@ export const Docs: React.FC = () => {
         >
           {activeSection === 'about' && (
             <div className="space-y-6">
-              <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-foreground">BotForge platformasi haqida</h1>
+              <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-foreground">CloudBot platformasi haqida</h1>
               <p className="text-lg text-muted-foreground leading-relaxed">
-                BotForge — bu Telegram, Discord va boshqa platformalar uchun yaratilgan botlarni oson va tezkor yuklash,
+                CloudBot — bu Telegram, Discord va boshqa platformalar uchun yaratilgan botlarni oson va tezkor yuklash,
                 boshqarish hamda 24/7 rejimida uzluksiz ishlatish imkonini beruvchi zamonaviy cloud hosting platformasi.
               </p>
               <div className="grid sm:grid-cols-2 gap-6 mt-8">
@@ -93,7 +93,7 @@ export const Docs: React.FC = () => {
             <div className="space-y-6">
               <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-foreground">Platforma qanday ishlaydi?</h1>
               <p className="text-lg text-muted-foreground leading-relaxed">
-                BotForge orqali botingizni ishga tushirish jarayoni juda oddiy va 3 bosqichdan iborat:
+                CloudBot orqali botingizni ishga tushirish jarayoni juda oddiy va 3 bosqichdan iborat:
               </p>
               
               <div className="space-y-8 mt-8">
@@ -108,7 +108,7 @@ export const Docs: React.FC = () => {
                   <div className="flex-shrink-0 w-10 h-10 rounded-full bg-primary/20 text-primary flex items-center justify-center font-bold text-lg">2</div>
                   <div>
                     <h3 className="text-xl font-semibold text-foreground mb-2">Avtomatik sozlash</h3>
-                    <p className="text-muted-foreground">BotForge sizning <code>package.json</code>, <code>requirements.txt</code> kabi fayllaringizni aniqlaydi va kerakli kutubxonalarni avtomatik o'rnatadi.</p>
+                    <p className="text-muted-foreground">CloudBot sizning <code>package.json</code>, <code>requirements.txt</code> kabi fayllaringizni aniqlaydi va kerakli kutubxonalarni avtomatik o'rnatadi.</p>
                   </div>
                 </div>
                 <div className="flex gap-4">
@@ -162,7 +162,7 @@ export const Docs: React.FC = () => {
             <div className="space-y-6">
               <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-foreground">Qo'llab-quvvatlanadigan texnologiyalar</h1>
               <p className="text-lg text-muted-foreground leading-relaxed mb-6">
-                BotForge deyarli barcha mashhur dasturlash tillari va freymvorklarini qo'llab-quvvatlaydi.
+                CloudBot deyarli barcha mashhur dasturlash tillari va freymvorklarini qo'llab-quvvatlaydi.
               </p>
 
               <div className="grid sm:grid-cols-2 gap-4">
@@ -198,7 +198,7 @@ export const Docs: React.FC = () => {
             <div className="space-y-6">
               <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-foreground">Tariflar va Limitlar</h1>
               <p className="text-lg text-muted-foreground leading-relaxed">
-                BotForge platformasida foydalanuvchilar o'zlarining obuna tariflariga qarab quyidagi imtiyozlarga ega bo'lishadi:
+                CloudBot platformasida foydalanuvchilar o'zlarining obuna tariflariga qarab quyidagi imtiyozlarga ega bo'lishadi:
               </p>
               
               <div className="space-y-6 mt-8">

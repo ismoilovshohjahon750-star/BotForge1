@@ -221,7 +221,7 @@ export const BotlyAi: React.FC = () => {
           files: [
             {
               filename: "main.py",
-              content: `import os\nfrom telegram import Update\nfrom telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes, MessageHandler, filters\n\n# Tokenni muhit o'zgaruvchisidan o'qiymiz\nBOT_TOKEN = os.getenv("BOT_TOKEN", "SAMPLES_TOKEN")\n\nasync def start(update: Update, context: ContextTypes.DEFAULT_TYPE):\n    await update.message.reply_text("Assalomu alaykum! BotForge Kino Qidiruv botiga xush kelibsiz!\\nKino nomini yozing.")\n\nasync def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):\n    text = update.message.text\n    await update.message.reply_text(f"Siz qidirgan kino: '{text}' topilmadi. Tizim muloqot rejimida.")\n\nif __name__ == '__main__':\n    app = ApplicationBuilder().token(BOT_TOKEN).build()\n    app.add_handler(CommandHandler("start", start))\n    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))\n    print("Kino boti ishga tushdi...")\n    app.run_polling()\n`
+              content: `import os\nfrom telegram import Update\nfrom telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes, MessageHandler, filters\n\n# Tokenni muhit o'zgaruvchisidan o'qiymiz\nBOT_TOKEN = os.getenv("BOT_TOKEN", "SAMPLES_TOKEN")\n\nasync def start(update: Update, context: ContextTypes.DEFAULT_TYPE):\n    await update.message.reply_text("Assalomu alaykum! CloudBot Kino Qidiruv botiga xush kelibsiz!\\nKino nomini yozing.")\n\nasync def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):\n    text = update.message.text\n    await update.message.reply_text(f"Siz qidirgan kino: '{text}' topilmadi. Tizim muloqot rejimida.")\n\nif __name__ == '__main__':\n    app = ApplicationBuilder().token(BOT_TOKEN).build()\n    app.add_handler(CommandHandler("start", start))\n    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))\n    print("Kino boti ishga tushdi...")\n    app.run_polling()\n`
             },
             {
               filename: "requirements.txt",
@@ -239,7 +239,7 @@ export const BotlyAi: React.FC = () => {
       } else {
         setMessages(prev => [...prev, { 
           role: 'model', 
-          content: `👋 Salom! BotForge AI platformasida biror muammo yuz berdi: ${errorMsg}\n\nYordam kerak bo'lsa, sozlamalarni tekshiring yoki savolingizni boshqatdan yozing.` 
+          content: `👋 Salom! CloudBot AI platformasida biror muammo yuz berdi: ${errorMsg}\n\nYordam kerak bo'lsa, sozlamalarni tekshiring yoki savolingizni boshqatdan yozing.` 
         }]);
       }
     } finally {

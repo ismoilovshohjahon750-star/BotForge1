@@ -706,7 +706,7 @@ export const Messages: React.FC = () => {
                 <MessageSquare className="w-5 h-5" />
               </div>
               <div>
-                <h1 className="font-bold text-white text-base tracking-wide leading-tight">BotForge Chat</h1>
+                <h1 className="font-bold text-white text-base tracking-wide leading-tight">CloudBot Chat</h1>
                 <p className="text-[11px] text-[#8696a7]">{messagesList.length} ta faol suhbat</p>
               </div>
             </div>

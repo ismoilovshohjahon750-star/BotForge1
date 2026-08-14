@@ -254,13 +254,13 @@ export const Auth: React.FC = () => {
                       
                       <div className="font-extrabold text-white text-sm flex items-center gap-1.5">
                         <LogoIcon size={20} />
-                        <span>BotForge Platformasiga Xush Kelibsiz!</span>
+                        <span>CloudBot Platformasiga Xush Kelibsiz!</span>
                       </div>
                       
                       <p>Xayrli kun, hurmatli <strong>{sentEmailAddress.split('@')[0]}</strong>!</p>
                       
                       <p>
-                        BotForge bepul bulutli Telegram botlar yaratish stendida ro'yxatdan o'tganingiz uchun tashakkur bildiramiz. Loyihalarni hostingga muvaffaqiyatli ulash hamda maxfiy <code className="text-emerald-400 font-mono px-1 py-0.2 bg-white/5 text-[11px] rounded">.env</code> sirlarini xavfsiz kiritishdan oldin, profilingizni faollashtirishingiz lozim.
+                        CloudBot bepul bulutli Telegram botlar yaratish stendida ro'yxatdan o'tganingiz uchun tashakkur bildiramiz. Loyihalarni hostingga muvaffaqiyatli ulash hamda maxfiy <code className="text-emerald-400 font-mono px-1 py-0.2 bg-white/5 text-[11px] rounded">.env</code> sirlarini xavfsiz kiritishdan oldin, profilingizni faollashtirishingiz lozim.
                       </p>
 
                       {/* Mock call to action button in verification email */}
@@ -284,7 +284,7 @@ export const Auth: React.FC = () => {
                       </div>
 
                       <div className="pt-2 border-t border-white/5 text-[10px] text-slate-500 font-mono text-center">
-                        © 2026 BotForge Inc. Toshkent, O'zbekiston.
+                        © 2026 CloudBot Inc. Toshkent, O'zbekiston.
                       </div>
                     </div>
 
@@ -351,7 +351,7 @@ export const Auth: React.FC = () => {
                 </CardTitle>
                 <CardDescription className="text-xs text-slate-400">
                   {isSignUp 
-                    ? 'BotForge platformasining imkoniyatlaridan to\'liq foydalanish uchun ro\'yxatdan o\'ting'
+                    ? 'CloudBot platformasining imkoniyatlaridan to\'liq foydalanish uchun ro\'yxatdan o\'ting'
                     : 'Boshqaruv paneliga kirish va botlarni boshqarish uchun tizimga kiring'
                   }
                 </CardDescription>

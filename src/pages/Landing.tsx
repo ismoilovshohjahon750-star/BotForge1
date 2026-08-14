@@ -29,7 +29,7 @@ export const Landing: React.FC = () => {
             <span>Botlaringiz uchun 24/7 Cloud Hosting</span>
           </div>
           <h1 className="text-5xl md:text-7xl font-extrabold tracking-tight mb-6 bg-gradient-to-b from-white to-gray-400 bg-clip-text text-transparent leading-tight">
-            Botlaringizni <span className="text-primary">BotForge</span> bilan dunyoga taniting
+            Botlaringizni <span className="text-primary">CloudBot</span> bilan dunyoga taniting
           </h1>
           <p className="text-xl text-muted-foreground mb-10 max-w-2xl mx-auto">
             Telegram, Discord va boshqa botlarni soniyalar ichida yuklang, avtomatik tahlil qiling va 24/7 uzluksiz rejimda ishga tushiring.

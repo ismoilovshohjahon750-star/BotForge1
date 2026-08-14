@@ -118,7 +118,7 @@ export const Footer: React.FC = () => {
               <div className="space-y-4 text-xs text-zinc-300 max-h-[60vh] overflow-y-auto pr-2 leading-relaxed">
                 <p className="font-semibold text-zinc-100">1. Umumiy qoidalar</p>
                 <p>
-                  BotForge platformasi Telegram va Discord botlarini 24/7 cloud serverlarda xavfsiz saqlash va ishga tushirish xizmatini taklif etadi.
+                  CloudBot platformasi Telegram va Discord botlarini 24/7 cloud serverlarda xavfsiz saqlash va ishga tushirish xizmatini taklif etadi.
                 </p>
 
                 <p className="font-semibold text-zinc-100">2. Bot materiallariga qo'yiladigan talablar</p>
@@ -134,7 +134,7 @@ export const Footer: React.FC = () => {
 
                 <p className="font-semibold text-zinc-100">4. Xizmat kafolati</p>
                 <p>
-                  BotForge platformasi botlarning 24/7 uzluksiz va yuqori tezlikda ishlashini ta'minlashga harakat qiladi.
+                  CloudBot platformasi botlarning 24/7 uzluksiz va yuqori tezlikda ishlashini ta'minlashga harakat qiladi.
                 </p>
               </div>
             )}

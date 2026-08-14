@@ -154,7 +154,7 @@ export const BotCodeViewer: React.FC<BotCodeViewerProps> = ({ files, secrets = [
   // Prefill default bot name based on the detected folder structure or prompt context
   useEffect(() => {
     const meta = detectBotMetadata();
-    setBotName(meta.language === 'python' ? 'Python Aqlli Agent Bot' : 'BotForge Node.js Bot');
+    setBotName(meta.language === 'python' ? 'Python Aqlli Agent Bot' : 'CloudBot Node.js Bot');
   }, [localFiles]);
 
   if (!localFiles || localFiles.length === 0) return null;
@@ -513,7 +513,7 @@ export const BotCodeViewer: React.FC<BotCodeViewerProps> = ({ files, secrets = [
                 <Rocket className="w-5 h-5" />
               </div>
               <div>
-                <h4 className="text-sm font-semibold text-white">BotForge Hostingga Deploy Qilish</h4>
+                <h4 className="text-sm font-semibold text-white">CloudBot Hostingga Deploy Qilish</h4>
                 <p className="text-[11px] text-slate-400">Bulutli yadro server munosibligida 24/7 ish stendi</p>
               </div>
             </div>

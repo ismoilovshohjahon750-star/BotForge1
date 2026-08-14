@@ -1150,7 +1150,7 @@ export const Dashboard: React.FC = () => {
             </div>
             <div className="flex items-center gap-2 text-zinc-500">
               <Shield className="w-3 h-3 text-emerald-500" />
-              <span>Platform: BotForge VPS Engine v2.0</span>
+              <span>Platform: CloudBot VPS Engine v2.0</span>
             </div>
           </div>
         </div>
